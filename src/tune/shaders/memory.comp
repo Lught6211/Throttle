@@ -1,0 +1,34 @@
+#version 450
+// Fills a big piece of VRAM with a pattern, then checks it and writes the next pattern.
+layout(local_size_x = 256) in;
+
+layout(binding = 0) buffer Answers { uint errors; uint answer[1024]; };
+layout(binding = 1) buffer Memory { uint word[]; };
+// `first` is 1 for the first fill. `rounds` is the number of the pattern.
+layout(push_constant) uniform Push { uint first; uint rounds; uint sabotage; uint count; };
+
+const uint EACH = 32u;
+
+uint pattern(uint i, uint round) {
+    uint x = i * 2654435761u + round * 40503u;
+    x ^= x >> 15;
+    return x * 2246822519u;
+}
+
+void main() {
+    // Neighbors work on spots far apart, so the cache does not help much.
+    uint blocks = count / EACH;
+    uint block = gl_GlobalInvocationID.x;
+    if (block >= blocks) return;
+    uint wrong = 0u;
+    for (uint i = 0u; i < EACH; i++) {
+        uint at = block + i * blocks;
+        if (first == 0u) {
+            uint want = pattern(at, rounds - 1u);
+            if (sabotage != 0u && at == 5000u) want ^= 1u;
+            if (word[at] != want) wrong++;
+        }
+        word[at] = pattern(at, rounds);
+    }
+    if (wrong != 0u) atomicAdd(errors, wrong);
+}

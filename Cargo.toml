@@ -1,0 +1,98 @@
+[workspace]
+members = ["xtask"]
+
+[package]
+name = "throttle"
+version = "2.5.0"
+edition = "2024"
+rust-version = "1.95"
+description = "Safe NVIDIA GPU tuner for gaming, development and AI work"
+default-run = "throttle"
+license-file = "LICENSE.md"
+publish = false
+
+[lib]
+name = "throttle"
+path = "src/lib.rs"
+
+[[bin]]
+name = "throttle"
+path = "src/main.rs"
+
+[[bin]]
+name = "probe"
+path = "src/bin/probe.rs"
+
+[dependencies]
+# Runs the GPU test. Vulkan comes with the NVIDIA driver, this only talks to it.
+ash = { version = "0.38", default-features = false, features = ["loaded", "std"] }
+# Opens NVAPI. The two above bring it along anyway.
+libloading = "0.8"
+nvml-wrapper = "0.13"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# Just the small OpenGL painter. No extras.
+[dependencies.eframe]
+version = "0.38"
+default-features = false
+features = ["glow", "default_fonts", "clipboard"]
+
+[target.'cfg(target_os = "linux")'.dependencies]
+eframe = { version = "0.38", default-features = false, features = ["x11", "wayland"] }
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+# Unpacks one file. The window library brings it along anyway.
+miniz_oxide = "0.8"
+
+[target.'cfg(windows)'.dependencies.windows]
+version = "0.101"
+features = [
+    "Wdk_System_SystemInformation",
+    "Win32_Foundation",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Dxgi",
+    "Win32_Graphics_Gdi",
+    "Win32_Networking_WinHttp",
+    "Win32_Security",
+    "Win32_Security_Cryptography",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_System_Diagnostics_Etw",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_EventLog",
+    "Win32_System_IO",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Performance",
+    "Win32_System_Pipes",
+    "Win32_System_Ole",
+    "Win32_System_Power",
+    "Win32_System_ProcessStatus",
+    "Win32_System_Registry",
+    "Win32_System_RemoteDesktop",
+    "Win32_System_Rpc",
+    "Win32_System_SystemInformation",
+    "Win32_System_SystemServices",
+    "Win32_System_Threading",
+    "Win32_System_Time",
+    "Win32_System_Variant",
+    "Win32_System_WindowsProgramming",
+    "Win32_System_Wmi",
+    "Win32_UI_Controls",
+    "Win32_UI_Controls_Dialogs",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+]
+
+[build-dependencies]
+# Puts the icon and version info into the exe.
+winresource = "0.1"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

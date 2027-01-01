@@ -1,0 +1,51 @@
+[
+  {
+    "versions": ["595.59"],
+    "level": "pulled",
+    "problem": "NVIDIA took this driver down because of a fan control bug.",
+    "advice": "NVIDIA said to go back to 591.86 if your fans act up.",
+    "source": "https://www.neowin.net/news/nvidia-pulls-its-latest-driver-due-to-problems-with-fan-controls/"
+  },
+  {
+    "versions": ["595.71"],
+    "level": "fixed later",
+    "problem": "GPU voltage can get stuck too low on overclocked cards, so clock offsets do less than they should.",
+    "advice": "Fixed in hotfix 595.76.",
+    "source": "https://www.neowin.net/news/nvidia-releases-new-hotfix-driver-to-address-crippled-gpu-clocks-and-more/"
+  },
+  {
+    "versions": ["576.02"],
+    "level": "fixed later",
+    "problem": "GPU temperature can stop updating after the PC wakes from sleep. Do not use a fixed fan speed with it.",
+    "advice": "Fixed in hotfix 576.15.",
+    "source": "https://www.neowin.net/news/nvidia-shares-hotfix-driver-for-windows-sleep-temperature-bug-modern-standby-black-screen/"
+  },
+  {
+    "versions": ["621.01"],
+    "level": "fixed later",
+    "problem": "Black screens and video playback freezes on RTX 50 cards.",
+    "advice": "Fixed in hotfix 621.12.",
+    "source": "https://www.tweaktown.com/news/114335/latest-geforce-hotfix-driver-loses-advanced-shader-delivery-support-but-fixes-video-playback-and-black-screen-bugs/index.html"
+  },
+  {
+    "versions": ["621.14", "621.24"],
+    "level": "fixed later",
+    "problem": "An NVIDIA background service can write to your SSD all the time, even when the PC is idle.",
+    "advice": "Fixed in 621.40.",
+    "source": "https://www.hardwareasylum.com/n9507/NVIDIA-driver-62147-faces-backlash-over-system-crashes-and-unresolved-SSD-write-loops"
+  },
+  {
+    "versions": ["616.56"],
+    "level": "user reports",
+    "problem": "Some monitors running at 8 bit color flicker or flash black.",
+    "advice": "If you see it, go back to 610.88 or try a newer driver.",
+    "source": "https://www.guru3d.com/story/nvidia-geforce-61656-driver-causes-flickering-on-some-8bit-monitors-as-fix-is-tested/"
+  },
+  {
+    "versions": ["621.47"],
+    "level": "user reports",
+    "problem": "Some people get black screens and crashes in games, mostly with RTX 4090 and 5090 cards. NVIDIA has not confirmed it.",
+    "advice": "Only worry if you see it yourself. Keep clock offsets at zero while you test.",
+    "source": "https://www.guru3d.com/story/nvidia-62147-driver-draws-user-reports-of-black-screens-and-game-crashes/"
+  }
+]

@@ -1,0 +1,12 @@
+Package: throttle-gpu
+Version: {version}
+Architecture: amd64
+Installed-Size: {size}
+Maintainer: DaniDoneOne <90128116+DaniDoneOne@users.noreply.github.com>
+Depends: libc6 (>= 2.31), libgl1, libegl1, libxkbcommon0, libxkbcommon-x11-0, pkexec | policykit-1
+Recommends: libvulkan1, power-profiles-daemon
+Section: utils
+Priority: optional
+Description: Safe NVIDIA GPU tuner
+ Finds good clock settings for your own NVIDIA GPU and puts the old
+ ones back if anything goes wrong. Needs the NVIDIA driver.

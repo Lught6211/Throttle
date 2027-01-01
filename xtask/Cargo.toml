@@ -1,0 +1,10 @@
+[package]
+name = "xtask"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# Only used by `cargo dist`. Nothing of this ends up in the app.
+[dependencies]
+flate2 = "1"
+tar = { version = "0.4", default-features = false }

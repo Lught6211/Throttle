@@ -1,0 +1,2 @@
+# Matches how the code is written, so format on save changes nothing.
+use_small_heuristics = "Max"

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Throttle
+Comment=Tune your NVIDIA GPU safely
+Exec=/usr/bin/throttle
+Icon=throttle
+Categories=System;Settings;HardwareSettings;
+Terminal=false

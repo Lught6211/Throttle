@@ -1,0 +1,31 @@
+#version 450
+// Keeps the core busy with math that always has the same answer.
+// 1024 different starting points are worked out over and over. The first round is remembered,
+// every later round has to match it. One wrong bit counts as an error.
+layout(local_size_x = 256) in;
+
+layout(binding = 0) buffer Answers { uint errors; uint answer[1024]; };
+layout(binding = 1) buffer Unused { uint unused[]; };
+layout(push_constant) uniform Push { uint first; uint rounds; uint sabotage; uint count; };
+
+void main() {
+    uint id = gl_GlobalInvocationID.x;
+    uint lane = id & 1023u;
+    uint h = lane * 2654435761u + 1u;
+    float a = float(lane) * 0.0007 + 0.31;
+    float b = float(lane) * 0.0003 + 0.77;
+    float c = 0.5;
+    for (uint i = 0u; i < rounds; i++) {
+        a = fract(a * 1.6180339 + b * 0.7548776) + 0.1;
+        b = fract(b * 1.3247179 + c * 0.5698402) + 0.1;
+        c = fract(a * b + c * 0.4142135) + 0.1;
+        h ^= h << 13; h ^= h >> 17; h ^= h << 5;
+        h += floatBitsToUint(a) ^ (floatBitsToUint(b) * 31u) ^ floatBitsToUint(c);
+    }
+    if (sabotage != 0u && id == 5000u) h ^= 1u;
+    if (first != 0u) {
+        if (id < 1024u) answer[lane] = h;
+    } else if (h != answer[lane]) {
+        atomicAdd(errors, 1u);
+    }
+}
