@@ -1,4 +1,4 @@
-//! Gets a file from the internet with what Windows has on board. Used only for updates.
+//! Gets a file from the internet with what Windows has on board. Used for updates, and for the buttons that say so.
 //! Windows checks the certificate, and a secure address never leads to an insecure one.
 
 use super::wide;
@@ -89,7 +89,7 @@ pub fn get(url: &str, most: usize, progress: impl Fn(usize)) -> Result<Vec<u8>, 
         match code {
             200 => {}
             403 | 429 => return Err("GitHub wants a break. Try again in an hour".into()),
-            404 => return Err("GitHub does not show any releases".into()),
+            404 => return Err("GitHub does not show this page".into()),
             c => return Err(format!("GitHub answered with error {c}")),
         }
         let (mut all, mut part) = (vec![], vec![0u8; 64 * 1024]);

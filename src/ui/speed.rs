@@ -1,13 +1,13 @@
 //! The Boost page: the full scan, what costs speed, frames per second, and help while you play.
 
-use super::App;
 use super::theme::{
     accent, bold, choices, dim, dot, look, main_button, panel, small, split_row, switch, title,
     two_parts,
 };
+use super::{App, Tab};
 use crate::check::{self, Place};
 use crate::engine::{Cmd, Mood, Phase, View};
-use crate::frames::{Played, proof};
+use crate::frames::Played;
 use crate::os;
 use crate::profiles::Kind;
 use crate::shared::Level;
@@ -25,9 +25,14 @@ impl App {
             ui,
             900.0,
             0.5,
-            |ui| again = me.borrow_mut().speed_check(ui, view),
             |ui| {
                 let mut me = me.borrow_mut();
+                again = me.speed_check(ui, view);
+                me.others(ui, view);
+            },
+            |ui| {
+                let mut me = me.borrow_mut();
+                me.last_game(ui, view);
                 me.power(ui, view);
                 me.while_you_play(ui, view);
                 if frames_work(view) {
@@ -85,23 +90,7 @@ impl App {
                 return;
             }
             ui.add_space(4.0);
-            match proof(&view.played) {
-                Some((best, gain)) => {
-                    let color = if gain >= 1.0 { look().good } else { look().muted };
-                    ui.label(
-                        RichText::new(format!("{gain:+.0} % in {}", best.program))
-                            .font(bold(20.0))
-                            .color(color),
-                    );
-                    ui.label(small(format!(
-                        "{} against no mode, from the frames you really got. Play the same place both times, or the number says little.",
-                        best.mode
-                    )));
-                }
-                None => {
-                    ui.label(small("Want proof? Turn on \"Count the frames of my games\" below. Then play the same place for a few minutes with Off, and again with Gaming. The difference shows up here."));
-                }
-            }
+            self.show_proof(ui, view);
         });
     }
 
@@ -161,6 +150,9 @@ impl App {
                 let p = &mut self.config.profiles.gaming;
                 again = switch(ui, &mut p.calm_cpu, "Processor turbo off").changed();
                 ui.label(small("Both chips share the same cooling in a laptop, so the GPU can go faster for longer. Games that need a lot of processor can get slower. Try it and compare the frames below."));
+                if ui.button("Find the best balance in a game").clicked() {
+                    self.open_page(Tab::Games);
+                }
             }
             if others {
                 let p = &mut self.config.profiles.gaming;

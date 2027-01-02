@@ -44,7 +44,7 @@ impl Default for SimState {
             mem: Support::Yes(OffsetRange { min: -1000, max: 2000 }),
             fan: Support::Yes(FanRange { min: 30, max: 100, count: 2 }),
             cap: Support::Yes(CapRange { min: 210, max: 3105 }),
-            turbo: Support::Yes([("plan".to_owned(), 2)].into()),
+            turbo: Support::Yes([("plan".to_owned(), 2), ("plan/mhz".to_owned(), 0)].into()),
             volt: Support::Yes(VoltRange { min: 600, max: 1100 }),
             boost: Support::Yes([false, false]),
             cpu_volt: Support::Yes(()),

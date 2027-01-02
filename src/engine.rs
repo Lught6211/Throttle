@@ -13,7 +13,8 @@ use crate::fans::{FanPlan, FanState};
 use crate::frames::{Frames, Played, add_second};
 use crate::gpu::driver_settings::{self, Knob, Values};
 use crate::gpu::{
-    Control, Controls, GpuError, GpuInfo, NOT_CHECKED, Notes, Settings, Stats, Support, name_list,
+    Control, Controls, GpuError, GpuInfo, NOT_CHECKED, Notes, Settings, Stats, Support, cpu_limit,
+    name_list, turbo_is_off,
 };
 use crate::limit::{self, Why as WhyNot};
 use crate::os::cpu::Cpu;
@@ -23,6 +24,7 @@ use crate::os::threads::Busiest;
 use crate::os::vram::{self, VramUser};
 use crate::os::{self, events, process};
 use crate::profiles::{Kind, Profile};
+use crate::sessions::{self, Live, Session};
 use crate::shared::{CpuStats, Level};
 use crate::store::{Learned, Saved, Store};
 use crate::tune::logic::Best;
@@ -255,6 +257,8 @@ pub struct View {
     /// What holds the game back that you play or played last.
     pub why: Option<WhyNot>,
     pub pawn: Pawn,
+    /// The game you played last, once you left it.
+    pub last_game: Option<Session>,
     /// Resizable BAR is on in the BIOS, so games could use it.
     pub big_window: bool,
 }
@@ -377,6 +381,7 @@ struct Worker {
     played_saved: Instant,
     watch: limit::Watch,
     busiest: Busiest,
+    playing: Live,
 }
 
 impl Worker {
@@ -417,6 +422,7 @@ impl Worker {
             on_battery: os::on_battery(),
             why: None,
             pawn: Pawn::Nothing,
+            last_game: setup.store.sessions().pop(),
             big_window: false,
         };
         let mut w = Self {
@@ -448,6 +454,7 @@ impl Worker {
             played_saved: Instant::now(),
             watch: limit::Watch::default(),
             busiest: Busiest::default(),
+            playing: Live::default(),
         };
         w.open_gpu();
         w.look_for_leftover();
@@ -862,7 +869,8 @@ impl Worker {
             Cmd::Check => {
                 let link = self.rig.as_ref().map(|r| r.link()).unwrap_or_default();
                 let hotter_by = self.store.cooling().hotter_by();
-                let facts = Facts { link, hotter_by, ..os::check::facts() };
+                let slower = sessions::slower(&self.store.sessions());
+                let facts = Facts { link, hotter_by, slower, ..os::check::facts() };
                 self.set(|v| v.facts = Some(facts));
             }
             Cmd::ClearPlayed => {
@@ -956,12 +964,53 @@ impl Worker {
         self.set(|v| v.why = Some(why));
     }
 
+    /// Writes the story of this game, one second at a time.
+    fn note_second(&mut self, f: &Frames) {
+        let (phase, stats, now, why, mode, driver) = {
+            let v = lock(&self.view);
+            let mode = v.mode.filter(|_| v.on).map_or(crate::frames::NO_MODE, |m| m.name());
+            let driver = v.info.as_ref().map(|i| i.driver.clone()).unwrap_or_default();
+            (v.phase, v.stats.clone(), v.now.clone(), v.why.clone(), mode, driver)
+        };
+        // Battery makes everything slower, and that is nobody's fault.
+        if phase != Phase::Ready
+            || stats.load_pct.is_none_or(|l| l < 40)
+            || (!self.is_pretend() && os::on_battery())
+        {
+            return;
+        }
+        let limit = why.filter(|w| w.program == f.program).and_then(|w| w.answer).map(|a| a.limit);
+        let setup = Settings { fans: None, ..now.gpu_part() };
+        let limits = now.turbo.as_ref().map(|t| (turbo_is_off(t), cpu_limit(t)));
+        let setup = format!("{} {limits:?}", setup.describe());
+        let s = sessions::Second { frames: f, stats: &stats, limit, mode, setup, driver: &driver };
+        let before = self.playing.add(Instant::now(), s);
+        self.session_done(before);
+    }
+
+    /// You left a game. Tell the story of it.
+    fn session_done(&mut self, s: Option<Session>) {
+        let Some(s) = s else { return };
+        let mut all = self.store.sessions();
+        let enough = if self.is_pretend() { 5 } else { sessions::ENOUGH_SECS };
+        if !sessions::remember(&mut all, s.clone(), enough) {
+            return;
+        }
+        let _ = self.store.save_sessions(&all);
+        let text = format!("{} {}", s.played(), s.why());
+        self.set(|v| v.last_game = Some(s));
+        self.say(Mood::Info, text);
+    }
+
     /// One more second of playing.
     fn on_frames(&mut self, f: Option<Frames>) {
         self.compare_second(f.as_ref());
         if let Some(f) = &f {
             self.look_for_limit(f);
+            self.note_second(f);
         }
+        let done = self.playing.poll(Instant::now());
+        self.session_done(done);
         self.set(|v| {
             // A desktop program also draws frames. Only real work for the GPU counts as a game.
             if let Some(f) = &f
@@ -1405,6 +1454,8 @@ impl Worker {
         self.job = None;
         self.compare = None;
         self.save_played();
+        let last = self.playing.end();
+        self.session_done(last);
         let _ = self.store.set_trying(None);
         let on = lock(&self.view).on;
         let mut session_over = true;

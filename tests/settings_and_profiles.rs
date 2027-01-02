@@ -3,12 +3,16 @@
 use throttle::drivers;
 use throttle::fans::FanPlan;
 use throttle::gpu::{
-    Cap, CapRange, Controls, Fan, FanRange, OffsetRange, PowerRange, Settings, Support, Volt,
-    VoltRange,
+    Cap, CapRange, Controls, Fan, FanRange, OffsetRange, PowerRange, Settings, Support, Turbo,
+    Volt, VoltRange,
 };
 use throttle::os::power_plan::{BALANCED, HIGH_PERFORMANCE, Plan};
 use throttle::profiles::{Feedback, Kind, Limit, Power, Profile, Profiles};
 use throttle::store::{Config, Learned, Saved, Store, Trying};
+
+fn turbo(mode: u32, mhz: u32) -> Turbo {
+    [("plan".to_owned(), mode), ("plan/mhz".to_owned(), mhz)].into()
+}
 
 fn full() -> Controls {
     Controls {
@@ -17,7 +21,7 @@ fn full() -> Controls {
         mem: Support::Yes(OffsetRange { min: -1000, max: 2000 }),
         fan: Support::Yes(FanRange { min: 30, max: 100, count: 2 }),
         cap: Support::Yes(CapRange { min: 210, max: 3000 }),
-        turbo: Support::Yes([("plan".to_owned(), 2)].into()),
+        turbo: Support::Yes(turbo(2, 0)),
         volt: Support::Yes(VoltRange { min: 600, max: 1100 }),
         boost: Support::Yes([false, true]),
         cpu_volt: Support::Yes(()),
@@ -82,7 +86,7 @@ fn silly_profile_values_are_pulled_back() {
     assert_eq!(s.power_mw, Some(240_000));
     assert_eq!(s.fans, Some(vec![Fan::Fixed(30); 2]));
     assert_eq!(s.cap, Some(Cap::Mhz(210)));
-    assert_eq!(s.turbo, Some([("plan".to_owned(), 0)].into()));
+    assert_eq!(s.turbo, Some(turbo(0, 0)));
     assert_eq!(s.plan, None);
 }
 
@@ -95,7 +99,7 @@ fn a_saved_profile_comes_back_the_same() {
         mem_mhz: Some(300),
         fans: Some(vec![Fan::Fixed(70); 2]),
         cap: Some(Cap::Heat(75)),
-        turbo: Some([("plan".to_owned(), 0)].into()),
+        turbo: Some(turbo(0, 0)),
         volt: Some(Volt::At { mv: 800, mhz: 2100 }),
         boost: Some([true, true]),
         cpu_mv: Some(-40),
@@ -111,6 +115,7 @@ fn values_outside_the_limits_are_refused() {
     let bad = [
         Settings { power_mw: Some(240_001), ..Default::default() },
         Settings { turbo: Some([("plan".to_owned(), 7)].into()), ..Default::default() },
+        Settings { turbo: Some(turbo(2, 400)), ..Default::default() },
         Settings { turbo: Some([("other".to_owned(), 0)].into()), ..Default::default() },
         Settings { power_mw: Some(0), ..Default::default() },
         Settings { core_mhz: Some(501), ..Default::default() },
@@ -280,11 +285,30 @@ fn uninstalling_with_everything_leaves_no_file() {
 }
 
 #[test]
+fn a_profile_can_slow_the_processor_down() {
+    let p = Profile { cpu_mhz: Some(3600), ..Profile::built_in(Kind::Gaming) };
+    let s = p.to_settings(&full(), &plans());
+    full().check(&s).unwrap();
+    assert_eq!(s.turbo, Some(turbo(2, 3600)), "turbo itself stays on");
+    assert!(s.describe().contains("processor at most 3.6 GHz"), "{}", s.describe());
+    // Windows without that setting: nothing to limit.
+    let old = Controls { turbo: Support::Yes([("plan".to_owned(), 2)].into()), ..full() };
+    assert_eq!(p.to_settings(&old, &plans()).turbo, Some([("plan".to_owned(), 2)].into()));
+    // Old values of a crash do not know the limit, and that is no change.
+    let before = Settings { turbo: Some([("plan".to_owned(), 2)].into()), ..Default::default() };
+    assert!(
+        before
+            .changes_from(&Settings { turbo: Some(turbo(2, 0)), ..Default::default() })
+            .is_empty()
+    );
+}
+
+#[test]
 fn factory_values_bring_a_lost_turbo_back() {
     let mut c = full();
-    assert_eq!(c.defaults().turbo, Some([("plan".to_owned(), 2)].into()));
-    c.turbo = Support::Yes([("plan".to_owned(), 0)].into());
-    assert_eq!(c.defaults().turbo, Some([("plan".to_owned(), 2)].into()));
+    assert_eq!(c.defaults().turbo, Some(turbo(2, 0)));
+    c.turbo = Support::Yes(turbo(0, 0));
+    assert_eq!(c.defaults().turbo, Some(turbo(2, 0)));
 }
 
 #[test]
@@ -409,7 +433,7 @@ fn a_mode_from_last_time_is_recognized() {
         *one = Profile { core_mhz: 270, mem_mhz: 0, limit: Limit::Mhz(mhz), ..one.clone() };
         one.plan = None;
     }
-    let factory = Settings { turbo: Some([("plan".to_owned(), 2)].into()), ..c.defaults() };
+    let factory = Settings { turbo: Some(turbo(2, 0)), ..c.defaults() };
     let look = |last: Kind, now: &Settings| p.recognize(last, now, &c, &plans());
     assert_eq!(look(Kind::Gaming, &factory), None, "factory is no mode");
 

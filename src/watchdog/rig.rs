@@ -4,8 +4,8 @@ use crate::cpu_volt::CpuVolt;
 #[cfg(debug_assertions)]
 use crate::gpu::sim::{SimGpu, SimState};
 use crate::gpu::{
-    Boost, Cap, Control, Controls, Fan, Gpu, GpuError, GpuInfo, Link, Notes, Settings, Stats,
-    Support, Turbo, not_checked, nvml::NvmlGpu,
+    Boost, CPU_LIMIT, Cap, Control, Controls, Fan, Gpu, GpuError, GpuInfo, Link, Notes, Settings,
+    Stats, Support, Turbo, not_checked, nvml::NvmlGpu, same_turbo, turbo_is_off,
 };
 use crate::os::hp::Hp;
 use crate::os::power_plan;
@@ -69,7 +69,15 @@ impl Rig {
     /// Only while turbo is on, or "off" would look normal.
     pub fn learn_turbo(&mut self) {
         let now = self.turbo();
-        if now.as_ref().is_some_and(|t| t.values().any(|v| *v != 0)) {
+        let normal = self.normal_turbo.clone().unwrap_or_default();
+        // A limit that differs from the normal one is ours.
+        let calm = |t: &Turbo| {
+            let ours = |(k, v): (&String, &u32)| {
+                k.contains(CPU_LIMIT) && normal.get(k).is_some_and(|n| n != v)
+            };
+            turbo_is_off(t) || t.iter().any(ours)
+        };
+        if now.as_ref().is_some_and(|t| !calm(t)) {
             self.normal_turbo = now;
         }
     }
@@ -308,12 +316,12 @@ impl Rig {
             if s.refuses.contains(&Control::Turbo) {
                 return Err("processor turbo: not supported".into());
             }
-            s.settings.turbo = Some(t.clone());
+            s.settings.turbo.get_or_insert_default().extend(t.clone());
             s.save(path);
             return Ok(());
         }
         power_plan::set_turbo(t)?;
-        match self.turbo().as_ref() == Some(t) {
+        match self.turbo().is_some_and(|now| same_turbo(t, &now)) {
             true => Ok(()),
             false => Err("The processor turbo did not change".into()),
         }

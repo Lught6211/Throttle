@@ -3,6 +3,7 @@
 pub mod auto;
 pub mod bar;
 pub mod check;
+pub mod community;
 pub mod contest;
 pub mod cooling;
 pub mod cpu_volt;
@@ -22,6 +23,7 @@ pub mod os;
 pub mod os;
 pub mod profiles;
 pub mod report;
+pub mod sessions;
 pub mod shared;
 pub mod store;
 pub mod tune;

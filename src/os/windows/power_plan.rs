@@ -206,27 +206,46 @@ pub fn list() -> Vec<Plan> {
 const PROCESSOR: GUID = GUID::from_u128(0x54533251_82be_4824_96c1_47b60b740d00);
 const TURBO: GUID = GUID::from_u128(0xbe337238_0d82_4146_a960_4f3749d470c7);
 
+/// Top speed in MHz, for the normal and for the fast cores. In the same documentation.
+/// Windows knows both since 2017.
+const TOP_SPEED: [(&str, GUID); 2] = [
+    ("/mhz", GUID::from_u128(0x75b0ae3f_bce0_45a7_8c89_c9611c25e100)),
+    ("/mhz1", GUID::from_u128(0x75b0ae3f_bce0_45a7_8c89_c9611c25e101)),
+];
+
+fn read_value(plan: &GUID, setting: &GUID) -> Option<u32> {
+    let mut value = 0;
+    let r = unsafe {
+        PowerReadACValueIndex(None, Some(plan), Some(&PROCESSOR), Some(setting), &mut value)
+    };
+    (r == ERROR_SUCCESS).then_some(value)
+}
+
 /// Turbo of every plan while the PC is plugged in. On battery we never touch it.
 pub fn turbo() -> Option<Turbo> {
-    let all: Option<Turbo> = list()
-        .into_iter()
-        .map(|p| {
-            let mut value = 0;
-            let id = from_text(&p.id)?;
-            let r = unsafe {
-                PowerReadACValueIndex(None, Some(&id), Some(&PROCESSOR), Some(&TURBO), &mut value)
-            };
-            (r == ERROR_SUCCESS).then_some((p.id, value))
-        })
-        .collect();
-    all.filter(|t| !t.is_empty())
+    let mut all = Turbo::new();
+    for p in list() {
+        let id = from_text(&p.id)?;
+        all.insert(p.id.clone(), read_value(&id, &TURBO)?);
+        for (name, setting) in &TOP_SPEED {
+            if let Some(v) = read_value(&id, setting) {
+                all.insert(format!("{}{name}", p.id), v);
+            }
+        }
+    }
+    (!all.is_empty()).then_some(all)
 }
 
 pub fn set_turbo(t: &Turbo) -> Result<(), String> {
-    for (id, value) in t {
+    for (name, value) in t {
+        let (id, kind) = name.split_at(name.find('/').unwrap_or(name.len()));
         let id = from_text(id).ok_or("That power plan id is not valid")?;
+        let setting = match kind {
+            "" => &TURBO,
+            k => &TOP_SPEED.iter().find(|s| s.0 == k).ok_or("That setting is not known")?.1,
+        };
         let r =
-            unsafe { PowerWriteACValueIndex(None, &id, Some(&PROCESSOR), Some(&TURBO), *value) };
+            unsafe { PowerWriteACValueIndex(None, &id, Some(&PROCESSOR), Some(setting), *value) };
         if r.0 != 0 {
             return Err(format!("Windows did not change the processor turbo (error {})", r.0));
         }

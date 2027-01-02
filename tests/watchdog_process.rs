@@ -11,7 +11,9 @@ use throttle::engine::{Cmd, Engine, LeftoverWhy, Phase, Setup, View};
 use throttle::fans::{COOL, Can, FanPlan};
 use throttle::gpu::driver_settings::Knob;
 use throttle::gpu::sim::SimState;
-use throttle::gpu::{Cap, Control, Controls, Fan, Notes, OffsetRange, Settings, Support, Volt};
+use throttle::gpu::{
+    Cap, Control, Controls, Fan, Notes, OffsetRange, Settings, Support, Turbo, Volt,
+};
 use throttle::os::power_plan::HIGH_PERFORMANCE;
 use throttle::profiles::{Kind, Profile};
 use throttle::shared::Level;
@@ -95,6 +97,10 @@ fn lab() -> Settings {
     }
 }
 
+fn turbo_map(mode: u32, mhz: u32) -> Turbo {
+    [("plan".to_owned(), mode), ("plan/mhz".to_owned(), mhz)].into()
+}
+
 fn tuned() -> Settings {
     Settings {
         power_mw: Some(240_000),
@@ -102,7 +108,7 @@ fn tuned() -> Settings {
         mem_mhz: Some(100),
         fans: Some(vec![Fan::Fixed(70); 2]),
         cap: Some(Cap::Mhz(2400)),
-        turbo: Some([("plan".to_owned(), 0)].into()),
+        turbo: Some(turbo_map(0, 3600)),
         plan: Some(HIGH_PERFORMANCE.into()),
         ..lab()
     }
@@ -859,7 +865,7 @@ fn two_setups_take_turns_in_a_game() {
     let b = Bench::new("compare");
     let e = b.engine();
     compare(&e, vec![Idea::TurboOff]);
-    let turbo = |v: u32| b.state().settings.turbo == Some([("plan".to_owned(), v)].into());
+    let turbo = |v: u32| b.state().settings.turbo == Some(turbo_map(v, 0));
     see(&e, "the start", 20, |v| v.phase == Phase::Comparing);
     wait_for("the old setup", 10, || b.state().settings.core_mhz == Some(50) && turbo(2));
     wait_for("the idea", 20, || turbo(0));
@@ -878,11 +884,40 @@ fn two_setups_take_turns_in_a_game() {
 }
 
 #[test]
+fn a_slower_processor_is_tried_and_comes_back() {
+    let b = Bench::new("balance");
+    let e = b.engine();
+    compare(&e, vec![Idea::CpuLimit(3600)]);
+    let turbo = || b.state().settings.turbo;
+    wait_for("the idea", 30, || turbo() == Some(turbo_map(2, 3600)));
+    wait_for("the old setup", 30, || turbo() == Some(turbo_map(2, 0)));
+    e.send(Cmd::StopCompare);
+    see(&e, "the message", 10, |v| says(v, "Your setup from before is on"));
+    e.quit(false);
+    assert!(b.is_stock());
+}
+
+#[test]
+fn a_game_leaves_a_report() {
+    let b = Bench::new("report");
+    let e = b.engine();
+    e.send(Cmd::CountFrames(true));
+    e.send(Cmd::GetReady);
+    see(&e, "some seconds of a game", 90, |v| v.played.iter().any(|p| p.secs >= 7));
+    assert!(e.view().last_game.is_none(), "you still play");
+    e.quit(false);
+    let all = b.store().sessions();
+    assert_eq!(all.len(), 1);
+    assert!(all[0].secs >= 5 && all[0].fps > 50.0 && !all[0].setup.is_empty(), "{all:?}");
+    assert_eq!(b.engine().view().last_game.as_ref(), Some(&all[0]), "still there next time");
+}
+
+#[test]
 fn a_stopped_test_goes_back_to_your_setup() {
     let b = Bench::new("compare_stop");
     let e = b.engine();
     compare(&e, vec![Idea::TurboOff]);
-    let off = Some([("plan".to_owned(), 0)].into());
+    let off = Some(turbo_map(0, 0));
     wait_for("the idea", 30, || b.state().settings.turbo == off);
     e.send(Cmd::StopCompare);
     see(&e, "the message", 10, |v| says(v, "Your setup from before is on"));

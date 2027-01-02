@@ -2,7 +2,8 @@
 
 use crate::fans::FanPlan;
 use crate::gpu::{
-    CPU_MV_MIN, Cap, CapRange, Control, Controls, Fan, HEAT_RANGE, Settings, Volt, no_turbo,
+    CPU_LIMITS, CPU_MV_MIN, Cap, CapRange, Control, Controls, Fan, HEAT_RANGE, Settings, Volt,
+    cpu_limit, no_turbo, turbo_is_off, with_cpu_limit,
 };
 use crate::os::power_plan::{BALANCED, HIGH_PERFORMANCE, Plan};
 use crate::tune::logic::Best;
@@ -72,6 +73,9 @@ pub struct Profile {
     /// Processor turbo off, so the GPU gets more of the cooling.
     #[serde(default)]
     pub calm_cpu: bool,
+    /// Top speed of the processor in MHz. Leaves more heat and watts for the GPU of a laptop.
+    #[serde(default)]
+    pub cpu_mhz: Option<u32>,
     /// While a game runs, other programs have to save power.
     #[serde(default)]
     pub calm_others: bool,
@@ -130,6 +134,7 @@ impl Profile {
             fan: Fan::Auto,
             limit: Limit::Off,
             calm_cpu: false,
+            cpu_mhz: None,
             calm_others: false,
             fast_cores: false,
             volt: Volt::Off,
@@ -169,9 +174,12 @@ impl Profile {
                 Limit::Mhz(v) => Cap::Mhz(v.clamp(r.min, r.max)),
                 Limit::Heat(t) => Cap::Heat(t.clamp(*HEAT_RANGE.start(), *HEAT_RANGE.end())),
             }),
-            turbo: controls.turbo.yes().map(|normal| match self.calm_cpu {
-                true => no_turbo(normal),
-                false => normal.clone(),
+            turbo: controls.turbo.yes().map(|normal| {
+                let t = if self.calm_cpu { no_turbo(normal) } else { normal.clone() };
+                match self.cpu_mhz {
+                    Some(v) => with_cpu_limit(t, v.clamp(*CPU_LIMITS.start(), *CPU_LIMITS.end())),
+                    None => t,
+                }
             }),
             volt: controls.volt.yes().map(|r| match self.volt {
                 Volt::At { mv, mhz } => Volt::At { mv: mv.clamp(r.min, r.max), mhz },
@@ -212,7 +220,8 @@ impl Profile {
             };
         }
         if let Some(t) = &s.turbo {
-            self.calm_cpu = t.values().all(|v| *v == 0);
+            self.calm_cpu = turbo_is_off(t);
+            self.cpu_mhz = cpu_limit(t);
         }
         if let Some(v) = s.volt {
             self.volt = v;

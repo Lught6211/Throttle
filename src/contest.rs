@@ -39,6 +39,9 @@ pub enum Idea {
     FullFans,
     /// Our own power plan, the one without any brakes.
     HighestPower,
+    /// Top speed of the processor in MHz, 0 is none. In a laptop both chips share heat and watts,
+    /// so a slower processor can make the game faster.
+    CpuLimit(u32),
     /// Top speed in MHz. Lower can be faster when the GPU is too hot.
     TopSpeed(u32),
     /// A whole other mode, to compare two of them.
@@ -54,7 +57,9 @@ impl Idea {
             Idea::FastCores => "Game on the fast cores".into(),
             Idea::CalmOthers => "Other programs save power".into(),
             Idea::FullFans => "Fans at full speed".into(),
-            Idea::TopSpeed(v) => format!("At most {v} MHz"),
+            Idea::CpuLimit(0) => "Processor without a limit".into(),
+            Idea::CpuLimit(v) => format!("Processor at most {:.1} GHz", f64::from(*v) / 1000.0),
+            Idea::TopSpeed(v) => format!("GPU at most {v} MHz"),
             Idea::Mode(name, _) => (*name).into(),
         }
     }
@@ -68,6 +73,7 @@ impl Idea {
             Idea::FastCores => p.fast_cores = true,
             Idea::CalmOthers => p.calm_others = true,
             Idea::FullFans => p.fan_plan = Some(FanPlan::Full),
+            Idea::CpuLimit(v) => p.cpu_mhz = Some(*v).filter(|v| *v != 0),
             Idea::TopSpeed(v) => p.limit = profiles::Limit::Mhz(*v),
             Idea::Mode(_, other) => p = (**other).clone(),
         }
@@ -79,6 +85,8 @@ impl Idea {
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Can {
     pub turbo: bool,
+    /// The clock of the processor while you play, if both chips share the cooling.
+    pub cpu_mhz: Option<u32>,
     pub fast_cores: bool,
     pub calm_others: bool,
     pub full_fans: bool,
@@ -98,6 +106,13 @@ pub fn ideas(p: &Profile, can: &Can, limit: Option<Limit>) -> Vec<Idea> {
             all.push(i);
         }
     };
+    // The mild one first. If that wins, the next one has to beat it.
+    for percent in [85, 70] {
+        let mhz = can.cpu_mhz.map_or(0, |v| v * percent / 100 / 100 * 100);
+        let new = mhz >= 1500 && p.cpu_mhz.is_none_or(|now| mhz < now);
+        add(new && !p.calm_cpu && !waits, Idea::CpuLimit(mhz));
+    }
+    add(p.cpu_mhz.is_some() && waits, Idea::CpuLimit(0));
     add(can.turbo && !p.calm_cpu && !waits, Idea::TurboOff);
     add(can.turbo && p.calm_cpu && waits, Idea::TurboOn);
     add(can.fast_cores && !p.fast_cores, Idea::FastCores);
@@ -439,6 +454,20 @@ mod tests {
         assert_eq!(ideas(&p, &Can::default(), None), []);
         p.volt = Volt::At { mv: 800, mhz: 1905 };
         assert_eq!(ideas(&p, &can, None)[1], Idea::TopSpeed(1800), "below the undervolt");
+    }
+
+    #[test]
+    fn a_laptop_looks_for_the_balance_between_both_chips() {
+        let can = Can { turbo: true, cpu_mhz: Some(4450), ..Default::default() };
+        let mut p = gaming();
+        let list = ideas(&p, &can, Some(Limit::Gpu));
+        assert_eq!(list, [Idea::CpuLimit(3700), Idea::CpuLimit(3100), Idea::TurboOff]);
+        assert!(!ideas(&p, &can, Some(Limit::Processor)).contains(&Idea::CpuLimit(3700)));
+        p = list[0].put_into(&p);
+        assert_eq!(p.cpu_mhz, Some(3700));
+        assert_eq!(ideas(&p, &can, None)[0], Idea::CpuLimit(3100), "only lower ones are new");
+        assert_eq!(ideas(&p, &can, Some(Limit::Processor)), [Idea::CpuLimit(0)]);
+        assert_eq!(Idea::CpuLimit(0).put_into(&p).cpu_mhz, None);
     }
 
     #[test]

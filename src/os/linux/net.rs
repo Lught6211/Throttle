@@ -1,4 +1,4 @@
-//! Gets a file from the internet with curl, which is on almost every Linux. Used only for updates.
+//! Gets a file from the internet with curl, which is on almost every Linux. Used for updates, and for the buttons that say so.
 
 use std::path::Path;
 use std::process::{Command, Stdio};

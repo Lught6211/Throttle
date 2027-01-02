@@ -11,13 +11,14 @@ use super::tune::value_row;
 use crate::contest::{Can, Contest, Idea, Report, Round, Verdict, ideas};
 use crate::engine::{Cmd, Mood, Phase, View};
 use crate::fans;
+use crate::gpu::can_limit_cpu;
 use crate::gpu::driver_settings::{self, Knob, Values};
 use crate::os::power_plan::id_of;
 use crate::os::{calm, launch, window};
 use crate::profiles::{Kind, Profile};
 use crate::shared::Level;
 use crate::store::Switch;
-use eframe::egui::{ComboBox, Context, Grid, Label, ProgressBar, RichText, TextEdit, Ui};
+use eframe::egui::{Button, ComboBox, Context, Grid, Label, ProgressBar, RichText, TextEdit, Ui};
 use std::sync::mpsc::TryRecvError;
 
 impl App {
@@ -161,6 +162,7 @@ impl App {
             ui.label(dim("Play, and Throttle tries one idea after the other. It switches back and forth and keeps only what is really faster in this game."));
             let start = own.clone().unwrap_or_else(|| self.config.profiles.gaming.clone());
             let mut can = can(view);
+            let no_clock = can.cpu_mhz.is_none() && shares_cooling(view);
             // They are loud, so only for people who know the Lab page.
             can.full_fans &= self.config.lab;
             let list = ideas(&start, &can, self.answer(view).map(|a| a.limit));
@@ -175,6 +177,12 @@ impl App {
                     });
                 }
             });
+            let balance = |i: &Idea| matches!(i, Idea::CpuLimit(_) | Idea::TurboOff);
+            if list.iter().any(|i| matches!(i, Idea::CpuLimit(v) if *v != 0)) {
+                ui.label(small("In a laptop the processor and the GPU share the same heat and watts. So Throttle also tries a slower processor, because that can make the game faster."));
+            } else if no_clock {
+                ui.label(small("Play for a minute and come back. Then Throttle knows the normal speed of your processor and also looks for the best balance between both chips."));
+            }
             let on = already_on(&start);
             if !on.is_empty() {
                 ui.label(small(format!("On already: {}.", on.join(", "))));
@@ -184,13 +192,26 @@ impl App {
                 false => self.no_test(view, &[Kind::Gaming]),
             };
             let minutes = Contest::minutes(list.len());
-            ui.horizontal(|ui| {
-                if ui.add_enabled(problem.is_none(), main_button("Start the test")).clicked() {
+            ui.horizontal_wrapped(|ui| {
+                let ok = problem.is_none();
+                let only: Vec<Idea> = list.iter().filter(|i| balance(i)).cloned().collect();
+                let mut go =
+                    ui.add_enabled(ok, main_button("Start the test")).clicked().then_some(list);
+                let time = format!("About {} minutes", Contest::minutes(only.len()));
+                if only.len() > 1
+                    && ui
+                        .add_enabled(ok, Button::new("Only the balance"))
+                        .on_hover_text(time)
+                        .clicked()
+                {
+                    go = Some(only);
+                }
+                if let Some(ideas) = go {
                     self.engine.send(Cmd::Compare {
                         program: self.game.clone(),
                         kind: Kind::Gaming,
                         profile: Box::new(start),
-                        ideas: list,
+                        ideas,
                         fans: self.config.fans,
                     });
                 }
@@ -377,13 +398,21 @@ fn already_on(p: &Profile) -> Vec<String> {
         (p.calm_others, Idea::CalmOthers),
         (p.fan_plan == Some(fans::FanPlan::Full), Idea::FullFans),
     ];
-    all.into_iter().filter(|i| i.0).map(|i| i.1.name().to_lowercase()).collect()
+    let limit = p.cpu_mhz.map(|v| (true, Idea::CpuLimit(v)));
+    all.into_iter().chain(limit).filter(|i| i.0).map(|i| i.1.name().to_lowercase()).collect()
+}
+
+/// In a laptop both chips share their heat and watts. And can we slow the processor down?
+fn shares_cooling(view: &View) -> bool {
+    let laptop = view.info.as_ref().is_some_and(|i| i.name.contains("Laptop"));
+    (laptop || pretend(view)) && view.controls.turbo.yes().is_some_and(can_limit_cpu)
 }
 
 fn can(view: &View) -> Can {
     let playing = view.history.iter().filter(|s| s.stats.load_pct.is_some_and(|l| l >= 60));
     Can {
         turbo: view.controls.turbo.yes().is_some(),
+        cpu_mhz: playing.clone().filter_map(|s| s.cpu_mhz).max().filter(|_| shares_cooling(view)),
         fast_cores: calm::has_two_kinds_of_cores(),
         calm_others: calm::supported(),
         highest_power: !pretend(view) && cfg!(windows)

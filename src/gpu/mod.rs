@@ -49,11 +49,40 @@ pub const CPU_MV_MIN: i32 = -125;
 
 /// Processor turbo for each power plan of the PC. 0 is off, everything else is some kind of on.
 /// All plans at once, so it does not matter which one is active.
+/// Names with `CPU_LIMIT` in them are the top speed of the processor in MHz, where 0 is no limit.
 pub type Turbo = BTreeMap<String, u32>;
+
+/// Comes after the name of the plan.
+pub const CPU_LIMIT: &str = "/mhz";
+/// Slower than this is no fun, and no processor is faster than the other one.
+pub const CPU_LIMITS: std::ops::RangeInclusive<u32> = 1000..=9000;
 
 /// The same plans, with turbo off.
 pub fn no_turbo(normal: &Turbo) -> Turbo {
-    normal.keys().map(|k| (k.clone(), 0)).collect()
+    normal.iter().map(|(k, v)| (k.clone(), if k.contains(CPU_LIMIT) { *v } else { 0 })).collect()
+}
+
+pub fn turbo_is_off(t: &Turbo) -> bool {
+    t.iter().all(|(k, v)| k.contains(CPU_LIMIT) || *v == 0)
+}
+
+/// The top speed of the processor, if there is a limit.
+pub fn cpu_limit(t: &Turbo) -> Option<u32> {
+    t.iter().filter(|(k, v)| k.contains(CPU_LIMIT) && **v != 0).map(|(_, v)| *v).min()
+}
+
+pub fn can_limit_cpu(t: &Turbo) -> bool {
+    t.keys().any(|k| k.contains(CPU_LIMIT))
+}
+
+pub fn with_cpu_limit(mut t: Turbo, mhz: u32) -> Turbo {
+    t.iter_mut().filter(|(k, _)| k.contains(CPU_LIMIT)).for_each(|(_, v)| *v = mhz);
+    t
+}
+
+/// An older Throttle did not know all of the values, so only the wanted ones count.
+pub fn same_turbo(want: &Turbo, now: &Turbo) -> bool {
+    want.iter().all(|(k, v)| now.get(k) == Some(v))
 }
 
 /// Below this an undervolt makes no sense.
@@ -267,7 +296,7 @@ impl Settings {
             mem_mhz: if_new(&self.mem_mhz, &now.mem_mhz, |a, b| a == b),
             fans: if_new(&self.fans, &now.fans, |a, b| same_fans(a, b)),
             cap: if_new(&self.cap, &now.cap, |a, b| a == b),
-            turbo: if_new(&self.turbo, &now.turbo, |a, b| a == b),
+            turbo: if_new(&self.turbo, &now.turbo, same_turbo),
             volt: if_new(&self.volt, &now.volt, |a, b| a == b),
             boost: if_new(&self.boost, &now.boost, |a, b| a == b),
             cpu_mv: if_new(&self.cpu_mv, &now.cpu_mv, |a, b| a == b),
@@ -329,8 +358,11 @@ impl Settings {
             Some(Cap::Heat(t)) => parts.push(format!("kept at {t} °C")),
         }
         if let Some(t) = &self.turbo {
-            let on = t.values().any(|v| *v != 0);
-            parts.push(format!("processor turbo {}", if on { "on" } else { "off" }));
+            let on = if turbo_is_off(t) { "off" } else { "on" };
+            parts.push(format!("processor turbo {on}"));
+            if let Some(mhz) = cpu_limit(t) {
+                parts.push(format!("processor at most {:.1} GHz", f64::from(mhz) / 1000.0));
+            }
         }
         if let Some(Volt::At { mv, mhz }) = self.volt {
             parts.push(format!("{mhz} MHz at {mv} mV"));
@@ -552,7 +584,11 @@ impl Controls {
         if let Some(t) = &s.turbo {
             let normal = need("Processor turbo", &self.turbo)?;
             // Windows knows modes 0 to 6.
-            if !t.keys().eq(normal.keys()) || t.values().any(|v| *v > 6) {
+            let fine = |(k, v): (&String, &u32)| match k.contains(CPU_LIMIT) {
+                true => *v == 0 || normal.get(k) == Some(v) || CPU_LIMITS.contains(v),
+                false => *v <= 6,
+            };
+            if t.is_empty() || !t.keys().all(|k| normal.contains_key(k)) || !t.iter().all(fine) {
                 return Err("The processor turbo values do not fit this PC".into());
             }
         }
@@ -609,8 +645,11 @@ impl Controls {
             fans: self.fan.yes().map(|r| vec![Fan::Auto; r.count as usize]),
             cap: self.cap.yes().map(|_| Cap::Off),
             // 2 is what Windows ships with. Only used if the normal value got lost.
-            turbo: self.turbo.yes().map(|t| match t.values().all(|v| *v == 0) {
-                true => t.keys().map(|k| (k.clone(), 2)).collect(),
+            turbo: self.turbo.yes().map(|t| match turbo_is_off(t) {
+                true => {
+                    let on = |k: &str| if k.contains(CPU_LIMIT) { 0 } else { 2 };
+                    t.keys().map(|k| (k.clone(), on(k))).collect()
+                }
                 false => t.clone(),
             }),
             volt: self.volt.yes().map(|_| Volt::Off),
@@ -644,7 +683,10 @@ impl Controls {
                 format!("{} to {} percent, {} fan(s)", r.min, r.max, r.count)
             }),
             line("Clock limit", &self.cap, |r| format!("{} to {} MHz", r.min, r.max)),
-            line("Processor turbo", &self.turbo, |_| "on or off".into()),
+            line("Processor turbo", &self.turbo, |t| match can_limit_cpu(t) {
+                true => "on or off, and a top speed".into(),
+                false => "on or off".into(),
+            }),
             line("GPU voltage", &self.volt, |r| format!("{} to {} mV", r.min, r.max)),
             line("Laptop GPU power", &self.boost, |b| match b {
                 [true, true] => "already full".into(),

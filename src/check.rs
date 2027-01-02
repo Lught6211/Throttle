@@ -2,6 +2,7 @@
 //! It only tells you, it never changes anything.
 
 use crate::gpu::{Brake, Link, Stats};
+use crate::sessions::{Cause, Slower};
 
 /// What the system knows about itself. None means it does not tell.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -11,6 +12,8 @@ pub struct Facts {
     /// The charger is in, but the battery still gets empty.
     pub weak_charger: bool,
     pub sticks: Option<Sticks>,
+    /// A game runs slower than some weeks ago.
+    pub slower: Option<Slower>,
     /// Screen refresh rate: now and at most, at the size that is on.
     pub hertz: Option<(u32, u32)>,
     /// Name of the chip that drives the main screen.
@@ -119,6 +122,33 @@ pub fn steps(title: &str) -> (&'static [&'static str], Option<Place>) {
             ],
             None,
         ),
+        "Slower since the driver" => (
+            &[
+                "Look on the NVIDIA page if there is an even newer driver, and try that one first.",
+                "If not, install the old driver again. Pick \"Custom\" and \"Clean installation\" in its setup.",
+                "Run the full scan again, because every driver is a bit different.",
+            ],
+            Some(Place::Windows(
+                "Open the driver page",
+                "https://www.nvidia.com/Download/Find.aspx",
+            )),
+        ),
+        "Slower because of heat" => (
+            &[
+                "Blow the dust out of the fans while the laptop is off.",
+                "Lift the back of the laptop by two or three centimeters.",
+                "If that does not help, a repair shop can renew the paste under the cooler.",
+            ],
+            None,
+        ),
+        "Slower than before" => (
+            &[
+                "Restart the PC and play once more.",
+                "Look at the Programs page for something new that uses the GPU.",
+                "Check that you use the original charger, and that the power level is not on Saver.",
+            ],
+            None,
+        ),
         "Cooling" => (
             &[
                 "Clean the fans first, that helps most of the time.",
@@ -152,10 +182,13 @@ pub fn steps(title: &str) -> (&'static [&'static str], Option<Place>) {
 }
 
 /// What usually costs the most comes first.
-const ORDER: [&str; 9] = [
+const ORDER: [&str; 12] = [
     "Battery",
     "Weak charger",
     "Power plan",
+    "Slower since the driver",
+    "Slower because of heat",
+    "Slower than before",
     "Heat",
     "RAM sticks",
     "RAM",
@@ -190,6 +223,30 @@ pub fn look(f: &Facts, s: &Stats, ram: (u64, u64), brakes: &[Brake]) -> Vec<Find
     }
     if !has_battery_or_plan && !f.weak_charger {
         add(Level::Good, "Power", "Plugged in and no power saver.".into());
+    }
+    if let Some(s) = &f.slower {
+        let why = match &s.cause {
+            Cause::Driver(old, new) => {
+                format!("It started with NVIDIA driver {new}. With {old} it was faster.")
+            }
+            Cause::Heat => "Heat slows it down more than before.".into(),
+            Cause::Unknown => {
+                "The driver and the heat look normal, so it is something else.".into()
+            }
+        };
+        let title = match s.cause {
+            Cause::Driver(..) => "Slower since the driver",
+            Cause::Heat => "Slower because of heat",
+            Cause::Unknown => "Slower than before",
+        };
+        let (game, percent) = (&s.program, s.percent);
+        add(
+            Level::Bad,
+            title,
+            format!(
+                "In {game} your GPU runs at a {percent} % lower clock than it used to, with the same settings. {why}"
+            ),
+        );
     }
     match f.sticks {
         Some(Sticks { used: 1, slots }) => {

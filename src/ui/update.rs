@@ -138,7 +138,7 @@ impl App {
             if switch(ui, &mut self.config.look_for_updates, text).changed() {
                 self.save_config();
             }
-            ui.label(small("Throttle asks GitHub for the newest version when it starts and every 6 hours. It sends nothing about you or your PC. This is the only time it uses the internet."));
+            ui.label(small("Throttle asks GitHub for the newest version when it starts and every 6 hours. It sends nothing about you or your PC."));
             ui.horizontal(|ui| {
                 let state = self.updater.state();
                 if ui.add_enabled(!state.is_busy(), egui::Button::new("Look now")).clicked() {

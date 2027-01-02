@@ -7,6 +7,7 @@ use crate::frames::Played;
 use crate::gpu::{Controls, Notes, Settings, Volt};
 use crate::look::Look;
 use crate::profiles::{Kind, Profile, Profiles};
+use crate::sessions::Session;
 use crate::shared::Level;
 use crate::tune::logic::{Best, Load};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -254,6 +255,15 @@ impl Store {
         write(&file, &list)
     }
 
+    /// Every game you played, the newest at the end.
+    pub fn sessions(&self) -> Vec<Session> {
+        read(&self.dir.join("sessions.json")).unwrap_or_default()
+    }
+
+    pub fn save_sessions(&self, list: &[Session]) -> Result<(), String> {
+        write(&self.dir.join("sessions.json"), &list)
+    }
+
     pub fn cooling(&self) -> Cooling {
         read(&self.dir.join("cooling.json")).unwrap_or_default()
     }
@@ -264,7 +274,16 @@ impl Store {
 
     /// Removes every file of ours. Only files we know, so nothing else can ever get lost.
     pub fn delete_all(&self) -> Result<(), String> {
-        let names = ["settings", "old_values", "trying", "crashed", "learned", "played", "cooling"];
+        let names = [
+            "settings",
+            "old_values",
+            "trying",
+            "crashed",
+            "learned",
+            "played",
+            "cooling",
+            "sessions",
+        ];
         let ours = names.iter().flat_map(|n| [format!("{n}.json"), format!("{n}.tmp")]);
         for name in ours.chain(["lock".into()]) {
             let file = self.dir.join(name);

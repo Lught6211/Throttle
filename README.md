@@ -20,11 +20,13 @@ You need the normal NVIDIA driver. Windows may warn about an unknown publisher, 
 2. Press **Keep** if everything looks fine. If you do nothing, the old settings come back.
 3. Run **Scan everything** on the **Boost** page once. It finds the best safe clocks for your own GPU and then the lowest voltage for them, in about 14 minutes.
 4. Look at **What holds this PC back** on the same page. It lists the worst thing first, like a single RAM stick, a weak charger or a screen that runs through the wrong chip, and shows you step by step how to fix it.
-5. Want proof? Count the frames of your game with **Off** and with **Gaming**. Boost shows the difference.
+5. Want proof? Turn on **Count the frames of my games** on the Boost page, then play the same place with **Off** and with **Gaming**. Boost shows the difference, also as a picture that you can paste into a chat.
 6. Tell it how a mode feels, like too hot or too slow, and it adjusts itself.
-7. Open **Games** and press **Watch my games**. After a minute of playing it tells you why your GPU is not full: the processor, the VRAM, a frame limit, heat or watts. Then start the test while you play. Throttle switches between setups, compares the frames and keeps what is really faster in that game. You can also set the NVIDIA driver settings of a game there, test Resizable BAR, and add a game by its exe file.
+7. Open **Games** and press **Watch my games**. After a minute of playing it tells you why your GPU is not full: the processor, the VRAM, a frame limit, heat or watts. Then start the test while you play. Throttle switches between setups, compares the frames and keeps what is really faster in that game. On a laptop it also tries a slower processor, because both chips share the same heat and watts. You can also set the NVIDIA driver settings of a game there, test Resizable BAR, and add a game by its exe file.
 8. Open **Fans** for your own fan curve, a fixed speed or full speed. It works on HP gaming laptops and on cards that let the driver steer the fan.
 9. Pick a power level for the charger and one for the battery on the **Boost** page: Saver, Balanced or Highest.
+10. After each game Boost tells you in one sentence what held it back and what to do next. This needs the frame counter too. If the same game with the same settings gets slower over time, Boost warns you and says if the driver or heat is the reason.
+11. **Other people with your laptop** on the Boost page shows what others got out of the same model. You can share your own result too.
 
 **Settings** has 4 designs (Cockpit, Glass, Studio and Terminal), 10 themes, colors, a different Drive page and sizes from 50 to 200 %.
 
@@ -53,11 +55,13 @@ Too little voltage can crash a game or freeze the PC, so save your work first. I
 * A second small process, the watchdog, makes all changes. It undoes them if the app crashes or freezes or the driver restarts.
 * There is no list of GPU models. Throttle asks your driver what works, so new cards and drivers need no update. Many laptops do not allow changes to power or fans.
 * Overclocking always has a small risk, even when the test passes. If a game crashes, click **It crashed**.
-* No tracking, no firmware changes. Throttle only uses the internet to look for a new version on GitHub, which you can turn off in Settings, and to get PawnIO if you click the button for it. Almost everything uses documented functions. Three things do not: the GPU undervolt, the fans and watts of HP laptops, and the Resizable BAR switch. They use what open tools and the Linux kernel found out.
+* No tracking, no firmware changes. Throttle only uses the internet to look for a new version on GitHub, which you can turn off in Settings. It also does if you click the button for PawnIO or the one for the results of other people. Almost everything uses documented functions. Three things do not: the GPU undervolt, the fans and watts of HP laptops, and the Resizable BAR switch. They use what open tools and the Linux kernel found out.
 * Your fan setting only works while Throttle runs, also as an icon. After that, or after a crash, the laptop or the driver takes over again. From 88 °C on the fans go to 80 % or more, whatever you set.
 * **Highest** and **Saver** are two extra power plans in Windows. The uninstaller removes them.
 * NVIDIA driver settings of a game stay in the driver, also when you uninstall Throttle. Turn them off on the Games page first if you do not want them.
 * Processor turbo only changes if you turn that on for a mode. The watchdog puts it back as well, and it never stays off after you close Throttle.
+* The test for the best balance can limit the top speed of your processor in one game. The watchdog puts that back like everything else. **Forget it** on the Games page removes the setup of a game.
+* **Share my result** only opens a page on GitHub with your laptop model, GPU, driver, clocks, game and frames filled in. You send it there yourself, and then everybody can see it with your GitHub name. Results of others are only shown and never used for your GPU.
 * The numbers use the font [Saira](https://github.com/Omnibus-Type/Saira), which is free under the SIL Open Font License. The license is in `assets/fonts`.
 
 ## License

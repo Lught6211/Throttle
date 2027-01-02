@@ -6,7 +6,10 @@ use super::theme::{
 };
 use super::{App, trace};
 use crate::engine::{Phase, View};
-use crate::gpu::{Cap, Control, Fan, HEAT_RANGE, OffsetRange, Support, name_list, no_turbo};
+use crate::gpu::{
+    Cap, Control, Fan, HEAT_RANGE, OffsetRange, Support, cpu_limit, name_list, no_turbo,
+    turbo_is_off, with_cpu_limit,
+};
 use crate::profiles::{Kind, Profile};
 use eframe::egui::{self, Align, ComboBox, DragValue, Layout, Response, Ui, vec2};
 
@@ -114,9 +117,13 @@ impl App {
     fn helpers(&mut self, ui: &mut Ui, view: &View) {
         if let (Some(normal), Some(t)) = (view.controls.turbo.yes(), &mut self.draft.turbo) {
             row(ui, "Processor turbo", |ui| {
-                let mut off = t.values().all(|v| *v == 0);
+                let mut off = turbo_is_off(t);
                 if switch(ui, &mut off, "Turn it off, so the GPU stays cooler").changed() {
+                    let limit = cpu_limit(t);
                     *t = if off { no_turbo(normal) } else { normal.clone() };
+                    if let Some(mhz) = limit {
+                        *t = with_cpu_limit(std::mem::take(t), mhz);
+                    }
                 }
             });
         }

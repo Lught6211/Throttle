@@ -8,6 +8,7 @@ mod home;
 mod lab;
 mod programs;
 mod settings;
+mod share;
 mod speed;
 mod switches;
 mod theme;
@@ -18,10 +19,11 @@ mod update;
 mod why;
 
 use crate::auto::{Action, Auto};
+use crate::community::Community;
 use crate::contest::Report;
 use crate::engine::{Cmd, Engine, Leftover, LeftoverWhy, Mood, Phase, View};
 use crate::fans::FanPlan;
-use crate::gpu::{Cap, Controls, Fan, Settings, Volt};
+use crate::gpu::{Cap, Controls, Fan, Settings, Volt, cpu_limit, turbo_is_off};
 use crate::look::Design;
 use crate::os::power_plan;
 use crate::os::process::{give_back_memory, own_memory};
@@ -29,6 +31,7 @@ use crate::os::tray::Tray;
 use crate::os::vram::VramUser;
 use crate::os::window;
 use crate::profiles::{Kind, Limit, Profile};
+use crate::sessions::Session;
 use crate::shared::Level;
 use crate::store::{Config, Store, Tuned};
 use crate::tune::logic::Best;
@@ -190,9 +193,15 @@ pub struct App {
     restart: bool,
     /// The last second of the Resizable BAR test.
     bar_tick: Instant,
-    /// Sliders of the Lab page.
     /// You clicked the BIOS button once.
     ask_bios: bool,
+    /// The picture with your result is open, and when it was copied.
+    card: bool,
+    card_copied: Option<std::time::Instant>,
+    community: Community,
+    /// The last game you were told about while the window was hidden.
+    told_game: Option<Session>,
+    /// Sliders of the Lab page.
     lab_volt: Option<(u32, u32)>,
     lab_cpu: Option<i32>,
 }
@@ -261,6 +270,10 @@ impl App {
             leaving: false,
             restart: false,
             ask_bios: false,
+            card: false,
+            card_copied: None,
+            community: Community::default(),
+            told_game: engine.view().last_game,
             lab_volt: None,
             lab_cpu: None,
             engine,
@@ -429,6 +442,13 @@ impl App {
                     self.load_profile(Kind::Gaming, view);
                     self.pending = Some((Kind::Gaming, self.draft.clone()));
                 }
+            }
+        }
+        if view.last_game != self.told_game {
+            self.told_game = view.last_game.clone();
+            // With the window open you see it there.
+            if let (Some(s), Some(t), true) = (&view.last_game, &self.tray, self.in_tray) {
+                t.say(&format!("{} {}", s.played(), s.why()));
             }
         }
         let always = self.config.fans;
@@ -1213,6 +1233,7 @@ impl eframe::App for App {
         self.close_question(ui.ctx());
         self.uninstall_question(ui.ctx());
         self.update_question(ui.ctx());
+        self.proof_card(ui.ctx(), &view);
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
@@ -1384,8 +1405,10 @@ fn words(s: &Settings, view: &View) -> String {
         None => {}
     }
     if let Some(t) = &s.turbo {
-        let on = t.values().any(|v| *v != 0);
-        parts.push(format!("processor turbo {}", if on { "on" } else { "off" }));
+        parts.push(format!("processor turbo {}", if turbo_is_off(t) { "off" } else { "on" }));
+        if let Some(mhz) = cpu_limit(t) {
+            parts.push(format!("processor at most {:.1} GHz", f64::from(mhz) / 1000.0));
+        }
     }
     match s.volt {
         Some(Volt::At { mv, mhz }) => parts.push(format!("{mhz} MHz at {mv} mV")),

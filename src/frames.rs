@@ -43,16 +43,32 @@ impl Played {
 /// Shorter than this says nothing about a game.
 const PROOF_SECS: u32 = 60;
 
-/// How many percent your best mode gains over no mode, in the game you played last.
-/// This is the number that counts, because it comes from your own game.
-pub fn proof(list: &[Played]) -> Option<(&Played, f64)> {
+/// The same game without a mode and with your best one.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Proof {
+    pub program: String,
+    pub mode: String,
+    pub before: f64,
+    pub after: f64,
+}
+
+impl Proof {
+    pub fn percent(&self) -> f64 {
+        (self.after / self.before - 1.0) * 100.0
+    }
+}
+
+/// What your best mode brings in the game you played last. This is the number that counts,
+/// because it comes from your own game.
+pub fn proof(list: &[Played]) -> Option<Proof> {
     let long = |p: &&Played| p.secs >= PROOF_SECS && p.fps() > 0.0;
     list.iter().filter(long).find_map(|p| {
         let same = || list.iter().filter(long).filter(|o| o.program == p.program);
-        let before = same().find(|o| o.mode == NO_MODE)?;
+        let before = same().find(|o| o.mode == NO_MODE)?.fps();
         let best =
             same().filter(|o| o.mode != NO_MODE).max_by(|a, b| a.fps().total_cmp(&b.fps()))?;
-        Some((best, (best.fps() / before.fps() - 1.0) * 100.0))
+        let (program, mode) = (p.program.clone(), best.mode.clone());
+        Some(Proof { program, mode, before, after: best.fps() })
     })
 }
 
@@ -182,8 +198,9 @@ mod tests {
         assert!(proof(&list).is_none(), "too short");
         list[2] = p("b.exe", NO_MODE, 200, 75.0);
         list.push(p("b.exe", "Quiet", 200, 70.0));
-        let (best, gain) = proof(&list).unwrap();
-        assert_eq!((best.mode.as_str(), gain.round()), ("Gaming", 20.0));
+        let p = proof(&list).unwrap();
+        assert_eq!((p.mode.as_str(), p.before, p.after), ("Gaming", 75.0, 90.0));
+        assert_eq!(p.percent().round(), 20.0);
     }
 
     fn meter(source: Source, gaps_ms: impl Iterator<Item = u64>) -> (Meter, u64) {
