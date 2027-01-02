@@ -98,8 +98,9 @@ pub fn steps(title: &str) -> (&'static [&'static str], Option<Place>) {
         ),
         "GPU gets too few watts" => (
             &[
-                "Use the charger that came with the laptop, and plug it in before you turn the PC on.",
-                "Open the tool of your laptop maker and pick its performance mode. On HP it is OMEN Gaming Hub, on ASUS Armoury Crate, on Lenovo Vantage, on MSI the MSI Center, on Acer NitroSense or PredatorSense.",
+                "On an HP, keep Throttle open while you play. It turns on the performance mode of the laptop by itself after a few seconds.",
+                "On others, open the tool of your laptop maker and pick its performance mode. On ASUS it is Armoury Crate, on Lenovo Vantage, on MSI the MSI Center, on Acer NitroSense or PredatorSense.",
+                "Use the charger that came with the laptop.",
                 "Shut the PC down, unplug the charger, hold the power button for 15 seconds, plug the charger in again and start the PC.",
                 "Play for a minute and come back. If this is gone, run the scan again, because it was measured with too few watts.",
             ],

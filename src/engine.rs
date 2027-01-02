@@ -384,6 +384,7 @@ struct Worker {
     /// How many seconds in a row the GPU got too few watts, and how often we asked for more.
     starved: u32,
     woken: u32,
+    woken_at: Option<Instant>,
     watch_programs: HashSet<String>,
     hidden: bool,
     cpu: Cpu,
@@ -470,6 +471,7 @@ impl Worker {
             freed_at: None,
             starved: 0,
             woken: 0,
+            woken_at: None,
             watch_programs: HashSet::new(),
             hidden: false,
             cpu: Cpu::open(),
@@ -777,7 +779,7 @@ impl Worker {
         self.watch_watts(&stats);
     }
 
-    /// Does the laptop hold the GPU down? Some forget its normal watts after the charger was out.
+    /// Does the laptop hold the GPU down? Some only give it all watts in their performance mode.
     fn watch_watts(&mut self, stats: &Stats) {
         // Only a busy GPU asks for its watts, and on battery fewer are normal.
         if stats.load_pct.is_none_or(|l| l < 50) || lock(&self.view).on_battery {
@@ -790,7 +792,7 @@ impl Worker {
             if back && lock(&self.view).low_watts.is_some() {
                 self.woken = 0;
                 self.set(|v| v.low_watts = None);
-                self.say(Mood::Good, "Your GPU gets its normal watts again. Run the scan again, because it was measured with too few.");
+                self.say(Mood::Good, "Your GPU gets its normal watts again. The laptop gets warmer and louder now. Run the scan again, because it was measured with too few.");
             }
             return;
         }
@@ -804,9 +806,11 @@ impl Worker {
             let v = lock(&self.view);
             v.phase == Phase::Ready && v.controls.boost.yes().is_some()
         };
-        // It works at once or not at all.
-        if can && self.dog.is_some() && self.woken < 3 {
+        // It works at once or not at all. Not too often, if the laptop takes them away again and again.
+        let waited = self.woken_at.is_none_or(|t| t.elapsed() > Duration::from_secs(30));
+        if can && self.dog.is_some() && self.woken < 3 && waited {
             self.woken += 1;
+            self.woken_at = Some(Instant::now());
             self.tell_dog(ToDog::WakeWatts);
         }
     }

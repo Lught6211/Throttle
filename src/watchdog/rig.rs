@@ -33,6 +33,8 @@ pub struct Rig {
     /// Processor turbo from before we touched it.
     normal_turbo: Option<Turbo>,
     lab: Lab,
+    /// We turned the performance mode of the laptop on.
+    full_watts: bool,
 }
 
 /// Hardware that only the watchdog can open, because it needs admin rights.
@@ -59,6 +61,7 @@ impl Rig {
             notes: Notes::default(),
             normal_turbo: None,
             lab: Lab { hp: None, cpu: None, boost: not_checked(), cpu_volt: not_checked() },
+            full_watts: false,
         };
         rig.reopen()?;
         rig.normal_turbo = rig.turbo();
@@ -210,24 +213,34 @@ impl Rig {
         }
     }
 
-    /// Some HP laptops keep the GPU at its battery watts after the charger came back.
-    /// Turning the higher base power off and on again makes the BIOS set the right ones.
+    /// Some HP laptops hold the GPU at a quarter of its watts in their normal mode.
+    /// Their performance mode ends that. It stays on until `end_full_watts`.
     pub fn wake_watts(&mut self) -> Result<(), String> {
         #[cfg(debug_assertions)]
         if self.sim(|s| s.limit_mw = s.limit_mw.map(|l| (l.1, l.1))) {
             return Ok(());
         }
         let hp = self.lab.hp.as_ref().ok_or("Only HP laptops can do that")?;
-        let [base, share] = hp.boost()?;
-        if !base {
+        if !hp.boost()?[0] {
             // Then it is off on purpose, and the Lab page has a switch for it.
             return Ok(());
         }
-        let off = hp.set_boost([false, share]);
-        std::thread::sleep(std::time::Duration::from_millis(1500));
-        // Also if the first part failed, so it can never stay off.
-        hp.set_boost([base, share])?;
-        off
+        // Also true after an error, because a part of it may be on.
+        self.full_watts = true;
+        hp.full_watts()
+    }
+
+    pub fn has_full_watts(&self) -> bool {
+        self.full_watts
+    }
+
+    /// Back to the normal mode of the laptop. True if there was something to end.
+    pub fn end_full_watts(&mut self) -> bool {
+        let was = std::mem::take(&mut self.full_watts);
+        if let (true, Some(hp)) = (was, &self.lab.hp) {
+            let _ = hp.normal_mode();
+        }
+        was
     }
 
     fn set_cpu_mv(&mut self, mv: i32) -> Result<(), String> {

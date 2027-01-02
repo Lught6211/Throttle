@@ -162,6 +162,9 @@ impl Dog {
             if Instant::now() >= self.next_alive {
                 self.next_alive = Instant::now() + ALIVE_EVERY;
                 self.rig.keep_alive(&self.rules.live().clone());
+                if crate::os::on_battery() {
+                    self.end_full_watts();
+                }
             }
             sleep(LOOK_EVERY);
         }
@@ -176,8 +179,15 @@ impl Dog {
         }
     }
 
+    fn end_full_watts(&mut self) {
+        if self.rig.end_full_watts() {
+            self.fans.full_watts_ended(&mut self.rig);
+        }
+    }
+
     /// Gives the fans back and makes sure they really go on. The app may be gone by then.
     fn let_go_of_the_fans(&mut self) {
+        self.end_full_watts();
         self.fans.set_plan(FanPlan::Auto, &mut self.rig);
         self.fans.watch(false);
         let end = Instant::now() + FANS_AFTER;
@@ -289,8 +299,11 @@ impl Dog {
             ToDog::WatchFans(on) => self.fans.watch(on),
             ToDog::WakeWatts => {
                 if let Err(e) = self.rig.wake_watts() {
+                    self.end_full_watts();
                     let _ = self.link.send(&FromDog::Warning(format!("{e}.")));
                 }
+                // Another mode can also mean other fans.
+                self.fans.say_again();
             }
             ToDog::GetPawnIo => {
                 // The internet can be slow, and the GPU needs us in the meantime.

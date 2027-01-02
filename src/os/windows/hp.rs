@@ -39,6 +39,12 @@ const TEMPERATURE: i32 = 0x23;
 const MODE_WRITE: i32 = 0x1A;
 const DESIGN: i32 = 0x28;
 
+/// The BIOS counts from 1 for all watts to 4 for an eighth. In its normal mode it can pick
+/// 3 by itself and then ignores us.
+const ALL_WATTS: u8 = 1;
+/// The heat limit of the GPU that HP uses for its own performance mode.
+const HP_HEAT_LIMIT: u8 = 87;
+
 /// Another tool could turn full speed on, so do not believe it for longer than this.
 const SURE_FOR: Duration = Duration::from_secs(30);
 
@@ -213,11 +219,30 @@ impl Hp {
 
     /// Sets the normal cooling mode of the laptop again. Wakes fans up that do not want to turn.
     pub fn normal_mode(&self) -> std::result::Result<(), String> {
-        let design = self.ask(DESIGN, &[0; 4], 128).unwrap_or_default();
-        // Newer models have another number for it.
-        let normal = if design.get(3).is_some_and(|v| *v > 0) { 0x30 } else { 0x00 };
         self.set_full(false)?;
-        self.ask(MODE_WRITE, &[0xFF, normal, 0, 0], 0).map(|_| ())
+        self.set_mode(false)
+    }
+
+    fn set_mode(&self, performance: bool) -> std::result::Result<(), String> {
+        let design = self.ask(DESIGN, &[0; 4], 128).unwrap_or_default();
+        self.ask(MODE_WRITE, &[0xFF, mode(&design, performance), 0, 0], 0).map(|_| ())
+    }
+
+    /// The performance mode of the laptop with all the watts for the GPU, in the same order as
+    /// the Linux kernel. After this somebody has to steer the fans, if the model lets us.
+    pub fn full_watts(&self) -> std::result::Result<(), String> {
+        let old = self.ask(GPU_POWER_READ, &[0; 4], 4)?;
+        let new = all_watts(&old).ok_or("the BIOS gave no answer")?;
+        if self.top_level().is_some() {
+            self.i_am_here();
+        }
+        self.set_mode(true)?;
+        self.ask(GPU_POWER_WRITE, &new, 0)?;
+        std::thread::sleep(Duration::from_secs(2));
+        match self.ask(GPU_POWER_READ, &[0; 4], 4)?.get(2) {
+            Some(&ALL_WATTS) => Ok(()),
+            _ => Err("The laptop still holds the GPU down, also in its performance mode".into()),
+        }
     }
 
     /// What the BIOS measures near the processor.
@@ -252,6 +277,18 @@ fn class(wmi: &IWbemServices, name: &str) -> Result<IWbemClassObject> {
     let how = WBEM_FLAG_RETURN_WBEM_COMPLETE;
     unsafe { wmi.GetObject(&name.into(), how, None, Some(&mut c), None)? };
     c.ok_or_else(windows::core::Error::empty)
+}
+
+/// Newer models have other numbers for their modes.
+fn mode(design: &[u8], performance: bool) -> u8 {
+    let normal = if design.get(3).is_some_and(|v| *v > 0) { 0x30 } else { 0x00 };
+    normal + u8::from(performance)
+}
+
+/// Keeps both switches and the heat limit. Only a heat limit of 0 makes no sense.
+fn all_watts(old: &[u8]) -> Option<[u8; 4]> {
+    let [base, share, _, heat] = *old.first_chunk()?;
+    Some([base, share, ALL_WATTS, if heat == 0 { HP_HEAT_LIMIT } else { heat }])
 }
 
 /// Two bytes in front, then three for each step: processor fan, GPU fan and noise.
@@ -343,6 +380,16 @@ mod tests {
         assert_eq!(top_of(&t), None, "no fans");
         assert_eq!(top_of(&[2; 128]), None, "nonsense");
         assert_eq!(top_of(&[]), None);
+    }
+
+    #[test]
+    fn the_numbers_that_freed_a_real_laptop() {
+        let design = [24, 1, 50, 1, 1, 200, 1, 12, 55];
+        assert_eq!((mode(&design, true), mode(&design, false)), (0x31, 0x30));
+        assert_eq!((mode(&[], true), mode(&[], false)), (1, 0), "older models");
+        assert_eq!(all_watts(&[1, 1, 3, 0]), Some([1, 1, 1, 87]));
+        assert_eq!(all_watts(&[1, 0, 3, 75]), Some([1, 0, 1, 75]), "the rest stays");
+        assert_eq!(all_watts(&[1, 1]), None);
     }
 
     #[test]

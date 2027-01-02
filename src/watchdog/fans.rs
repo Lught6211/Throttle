@@ -125,7 +125,20 @@ impl FanDriver {
             // Right away. Reading all sensors first would cost a second or two.
             let temp = self.temp.or(rig.stats().temp_c);
             self.say(plan.percent(temp), SAY_AGAIN, rig);
-        } else if was != FanPlan::Auto {
+        } else if was != FanPlan::Auto && !self.must_steer(rig) {
+            self.let_go(rig);
+        }
+    }
+
+    /// The BIOS waits for our speeds while its performance mode is on, so the fans are our job then.
+    fn must_steer(&self, rig: &Rig) -> bool {
+        rig.has_full_watts() && matches!(self.who, Who::Laptop { max: Some(_), .. })
+    }
+
+    /// The performance mode of the laptop is over.
+    pub fn full_watts_ended(&mut self, rig: &mut Rig) {
+        self.said = None;
+        if self.plan == FanPlan::Auto {
             self.let_go(rig);
         }
     }
@@ -163,7 +176,8 @@ impl FanDriver {
     /// Call this all the time. Gives back the news every two seconds, and a warning if needed.
     pub fn step(&mut self, rig: &mut Rig) -> Option<(FanState, Option<String>)> {
         let active = self.plan != FanPlan::Auto;
-        if Instant::now() < self.next || !(active || self.watched || self.is_busy()) {
+        let must = self.must_steer(rig);
+        if Instant::now() < self.next || !(active || must || self.watched || self.is_busy()) {
             return None;
         }
         let on_the_way = active && self.arrived.is_none() && self.asked_since.elapsed() < SPIN_UP;
@@ -176,7 +190,7 @@ impl FanDriver {
         };
         let mut warning = None;
         // After three tries we steer them ourselves until the PC restarts.
-        let steer = active || self.rescue >= 3;
+        let steer = active || must || self.rescue >= 3;
         if !steer && self.is_busy() && self.stand.add(stopped(temp, levels)) {
             warning = self.wake_fans();
         }

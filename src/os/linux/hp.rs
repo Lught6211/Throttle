@@ -67,6 +67,11 @@ impl Hp {
         self.automatic()
     }
 
+    /// The power profile of the system does this on Linux.
+    pub fn full_watts(&self) -> Result<(), String> {
+        self.boost().map(|_| ())
+    }
+
     pub fn temperature(&self) -> Option<u32> {
         None
     }
