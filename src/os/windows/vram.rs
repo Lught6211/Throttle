@@ -17,7 +17,7 @@ use windows::Win32::System::Performance::{
 };
 use windows::core::PCWSTR;
 
-pub use crate::shared::VramUser;
+pub use crate::shared::MemUser;
 
 /// Windows names a counter like "pid_1234_luid_0x00000000_0x0000C3F2_phys_0".
 /// Gives back the program id and the graphics card id.
@@ -120,7 +120,7 @@ fn read_counter(path: &str) -> Result<Vec<(String, u64)>, String> {
 }
 
 /// Programs that use VRAM on this GPU, biggest first.
-pub fn users(gpu: &GpuInfo) -> Result<Vec<VramUser>, String> {
+pub fn users(gpu: &GpuInfo) -> Result<Vec<MemUser>, String> {
     let cards = card_ids(gpu);
     let mut per_program: HashMap<u32, u64> = HashMap::new();
     for (name, bytes) in read_counter(r"\GPU Process Memory(*)\Dedicated Usage")? {
@@ -130,7 +130,7 @@ pub fn users(gpu: &GpuInfo) -> Result<Vec<VramUser>, String> {
             *per_program.entry(pid).or_default() += bytes;
         }
     }
-    let mut list: Vec<VramUser> = per_program
+    let mut list: Vec<MemUser> = per_program
         .into_iter()
         .filter(|(_, bytes)| *bytes >= 1024 * 1024)
         .map(|(pid, bytes)| {
@@ -140,7 +140,7 @@ pub fn users(gpu: &GpuInfo) -> Result<Vec<VramUser>, String> {
                 .and_then(|p| p.path())
                 .and_then(|p| p.rsplit('\\').next().map(str::to_owned));
             let started = process.and_then(|p| p.started());
-            VramUser {
+            MemUser {
                 pid,
                 bytes,
                 closable: started.is_some() && name.as_deref().is_some_and(|n| may_close(pid, n)),

@@ -69,9 +69,9 @@ pub struct Plan {
     pub name: String,
 }
 
-/// A program that uses VRAM.
+/// A process that uses VRAM or RAM.
 #[derive(Debug, Clone, PartialEq)]
-pub struct VramUser {
+pub struct MemUser {
     pub pid: u32,
     pub name: String,
     pub bytes: u64,

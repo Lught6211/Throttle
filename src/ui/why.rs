@@ -230,7 +230,7 @@ fn answer(ui: &mut Ui, a: &Answer, view: &View) {
     }
 }
 
-fn meter(ui: &mut Ui, name: &str, percent: u32, color: Color32) {
+pub(super) fn meter(ui: &mut Ui, name: &str, percent: u32, color: Color32) {
     split_row(
         ui,
         |ui| {

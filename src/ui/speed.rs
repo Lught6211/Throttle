@@ -4,12 +4,14 @@ use super::theme::{
     accent, bold, choices, dim, dot, look, main_button, panel, small, split_row, switch, title,
     two_parts,
 };
+use super::why::meter;
 use super::{App, Tab};
 use crate::check::{self, Place};
 use crate::engine::{Cmd, Mood, Phase, View};
 use crate::frames::Played;
 use crate::os;
 use crate::profiles::Kind;
+use crate::ram::is_tight;
 use crate::shared::Level;
 use eframe::egui::{Button, Grid, Label, ProgressBar, RichText, Ui};
 
@@ -33,6 +35,7 @@ impl App {
             |ui| {
                 let mut me = me.borrow_mut();
                 me.last_game(ui, view);
+                me.ram(ui, view);
                 me.power(ui, view);
                 me.while_you_play(ui, view);
                 if frames_work(view) {
@@ -133,6 +136,54 @@ impl App {
                 "These are the power profiles of your system."
             }));
             ui.label(small("Throttle switches when you plug the charger in or out, as long as it is open. A mode with its own power plan wins while it is on."));
+        });
+    }
+
+    /// How full the RAM is, who uses it, and ways to get some back.
+    fn ram(&mut self, ui: &mut Ui, view: &View) {
+        let (used, total) = (view.cpu.ram_used, view.cpu.ram_total);
+        if total == 0 {
+            return;
+        }
+        let gb = |b: u64| b as f64 / (1u64 << 30) as f64;
+        panel(ui, |ui| {
+            title(ui, "RAM");
+            let tight = is_tight((used, total));
+            let text = format!("{:.1} of {:.1} GB in use", gb(used), gb(total));
+            let color = if tight { look().hot } else { look().good };
+            meter(ui, &text, (used * 100 / total) as u32, color);
+            ui.label(dim(if tight {
+                "Almost full. Games stutter when it runs out, so close what you do not need."
+            } else {
+                "There is enough free. More free RAM would not make a game faster."
+            }));
+            for p in view.ram.iter().filter(|p| p.bytes >= 50 << 20).take(6) {
+                split_row(
+                    ui,
+                    |ui| {
+                        ui.label(&p.name);
+                    },
+                    |ui| {
+                        let b = ui.add_enabled(p.closable(), Button::new("Close"));
+                        let b = b.on_disabled_hover_text("The system or Throttle needs this one.");
+                        if b.on_hover_text("Asks first").clicked() {
+                            self.closing = Some((p.clone(), "RAM"));
+                        }
+                        ui.label(dim(format!("{:.1} GB", gb(p.bytes))));
+                    },
+                );
+            }
+            if !os::ram::can_free() {
+                return;
+            }
+            if ui.button("Free RAM").clicked() {
+                self.engine.send(Cmd::FreeRam);
+            }
+            if switch(ui, &mut self.config.auto_ram, "Do it by itself while I play").changed() {
+                self.save_config();
+                self.engine.send(Cmd::AutoRam(self.config.auto_ram));
+            }
+            ui.label(small("Takes back RAM that programs in the background do not use right now. Nothing closes, and games, voice chat and recording keep theirs. Those programs can be slow for a moment when you go back to them. By itself it only happens when the RAM is almost full and a game runs full screen, at most every 10 minutes."));
         });
     }
 

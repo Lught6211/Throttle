@@ -63,7 +63,7 @@ pub struct Entry {
 
 /// Which programs may slow down while `game` runs. The game, everything it started
 /// and everything that started it stay as they are.
-fn who(list: &[Entry], game: u32, us: &[u32]) -> Vec<u32> {
+pub(super) fn who(list: &[Entry], game: u32, us: &[u32]) -> Vec<u32> {
     let parent = |pid: u32| list.iter().find(|e| e.pid == pid).map(|e| e.parent);
     // Old process ids get used again, so a chain can turn into a circle.
     let above = |pid: u32| {

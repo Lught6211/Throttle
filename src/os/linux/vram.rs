@@ -3,16 +3,16 @@
 use super::process::{Process, may_close, name_of};
 use crate::gpu::GpuInfo;
 
-pub use crate::shared::VramUser;
+pub use crate::shared::MemUser;
 
 /// Programs that use VRAM on this GPU, biggest first.
-pub fn users(gpu: &GpuInfo) -> Result<Vec<VramUser>, String> {
-    let mut list: Vec<VramUser> = crate::gpu::nvml::memory_users(&gpu.uuid)?
+pub fn users(gpu: &GpuInfo) -> Result<Vec<MemUser>, String> {
+    let mut list: Vec<MemUser> = crate::gpu::nvml::memory_users(&gpu.uuid)?
         .into_iter()
         .map(|(pid, bytes)| {
             let name = name_of(pid);
             let started = Process::open(pid).ok().and_then(|p| p.started());
-            VramUser {
+            MemUser {
                 pid,
                 bytes,
                 closable: started.is_some() && name.as_deref().is_some_and(|n| may_close(pid, n)),

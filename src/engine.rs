@@ -21,9 +21,10 @@ use crate::os::cpu::Cpu;
 use crate::os::launch::StartError;
 use crate::os::power_plan::{self, Plan};
 use crate::os::threads::Busiest;
-use crate::os::vram::{self, VramUser};
+use crate::os::vram::{self, MemUser};
 use crate::os::{self, events, process};
 use crate::profiles::{Kind, Profile};
+use crate::ram::{self, Program};
 use crate::sessions::{self, Live, Session};
 use crate::shared::{CpuStats, Level};
 use crate::store::{Learned, Saved, Store};
@@ -35,6 +36,7 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 const LISTEN_EVERY: Duration = Duration::from_millis(100);
@@ -98,8 +100,14 @@ pub enum Cmd {
     UseGpu(String),
     /// The VRAM list only updates while you look at it.
     WatchVram(bool),
+    /// Same for the RAM.
+    WatchRam(bool),
+    /// Get RAM back from programs in the background.
+    FreeRam,
+    /// Do that by itself when the RAM is almost full and a game runs full screen.
+    AutoRam(bool),
     CloseProgram {
-        user: VramUser,
+        program: Program,
         force: bool,
     },
     /// Count frames while the watchdog runs.
@@ -233,7 +241,9 @@ pub struct View {
     /// Which mode that was.
     pub mode: Option<Kind>,
     pub leftover: Option<Leftover>,
-    pub vram: Result<Vec<VramUser>, String>,
+    pub vram: Result<Vec<MemUser>, String>,
+    /// Who uses the RAM, the biggest first.
+    pub ram: Vec<Program>,
     pub watchdog_pid: Option<u32>,
     /// The game in front.
     pub frames: Option<Frames>,
@@ -361,6 +371,11 @@ struct Worker {
     /// The next "all is back" message also covers the leftover values.
     clears_leftover: bool,
     watch_vram: bool,
+    watch_ram: bool,
+    auto_ram: bool,
+    /// Runs while we get RAM back. Gives the number of programs and bytes.
+    freeing: Option<JoinHandle<(usize, u64)>>,
+    freed_at: Option<Instant>,
     watch_programs: HashSet<String>,
     hidden: bool,
     cpu: Cpu,
@@ -408,6 +423,7 @@ impl Worker {
             mode: None,
             leftover: None,
             vram: Ok(vec![]),
+            ram: vec![],
             watchdog_pid: None,
             frames: None,
             no_frames: None,
@@ -438,6 +454,10 @@ impl Worker {
             leftover_kept: false,
             clears_leftover: false,
             watch_vram: false,
+            watch_ram: false,
+            auto_ram: false,
+            freeing: None,
+            freed_at: None,
             watch_programs: HashSet::new(),
             hidden: false,
             cpu: Cpu::open(),
@@ -649,6 +669,7 @@ impl Worker {
             self.listen();
             self.job_poll();
             self.compare_poll();
+            self.ram_is_back();
             if self.last_ping.elapsed() > Duration::from_secs(1) {
                 self.last_ping = Instant::now();
                 if cfg!(unix) && self.dog.is_some() {
@@ -670,6 +691,7 @@ impl Worker {
                 if !asleep {
                     self.refresh();
                 }
+                self.watch_level();
                 // While you play the window is mostly hidden, but the numbers matter.
                 let slow = self.hidden && lock(&self.view).frames.is_none();
                 next_refresh = Instant::now() + if slow { REFRESH_HIDDEN } else { REFRESH_EVERY };
@@ -709,6 +731,7 @@ impl Worker {
         };
         let cpu = soon.unwrap_or_else(|| self.cpu.stats());
         let vram = self.watch_vram.then(|| self.vram_users());
+        let ram = self.watch_ram.then(|| ram::programs(os::ram::users()));
         self.set(|v| {
             match now {
                 Ok(n) => {
@@ -733,6 +756,9 @@ impl Worker {
             if let Some(list) = vram {
                 v.vram = list;
             }
+            if let Some(list) = ram {
+                v.ram = list;
+            }
         });
         self.watch_cooling();
     }
@@ -755,10 +781,10 @@ impl Worker {
         }
     }
 
-    fn vram_users(&self) -> Result<Vec<VramUser>, String> {
+    fn vram_users(&self) -> Result<Vec<MemUser>, String> {
         #[cfg(debug_assertions)]
         if matches!(self.source, Source::Sim(_)) {
-            let fake = |pid, name: &str, mb: u64| VramUser {
+            let fake = |pid, name: &str, mb: u64| MemUser {
                 pid,
                 name: name.into(),
                 bytes: mb << 20,
@@ -845,7 +871,10 @@ impl Worker {
             }
             Cmd::UseGpu(uuid) => self.use_gpu(uuid),
             Cmd::WatchVram(on) => self.watch_vram = on,
-            Cmd::CloseProgram { user, force } => self.close_program(&user, force),
+            Cmd::WatchRam(on) => self.watch_ram = on,
+            Cmd::FreeRam => self.free_ram(),
+            Cmd::AutoRam(on) => self.auto_ram = on,
+            Cmd::CloseProgram { program, force } => self.close_program(&program, force),
             Cmd::CountFrames(on) => {
                 self.count_frames = on;
                 // A running test needs the frames in any case.
@@ -1242,17 +1271,65 @@ impl Worker {
         self.open_gpu();
     }
 
-    fn close_program(&mut self, user: &VramUser, force: bool) {
-        let result = if force {
-            process::force_close(user.pid, &user.name, user.started)
-                .map(|_| format!("{} was closed.", user.name))
-        } else {
-            process::ask_to_close(user.pid, &user.name, user.started)
-                .map(|_| format!("Asked {} to close. It may want you to save first.", user.name))
+    fn close_program(&mut self, program: &Program, force: bool) {
+        let close = if force { process::force_close } else { process::ask_to_close };
+        let results: Vec<_> =
+            program.parts.iter().map(|p| close(p.pid, &p.name, p.started)).collect();
+        // Most processes have no window to ask, and some end together with the first one.
+        let worked = results.iter().any(Result::is_ok);
+        let name = &program.name;
+        match results.into_iter().find_map(Result::err).filter(|_| !worked) {
+            Some(e) => self.say(Mood::Bad, format!("{e}.")),
+            None if force => self.say(Mood::Good, format!("{name} was closed.")),
+            None => self
+                .say(Mood::Good, format!("Asked {name} to close. It may want you to save first.")),
+        }
+    }
+
+    fn free_ram(&mut self) {
+        if self.freeing.is_some() {
+            return;
+        }
+        let mut games = self.watch_programs.clone();
+        // A real game needs a lot of VRAM, also one that we do not know yet.
+        let big = self.vram_users().unwrap_or_default();
+        games.extend(big.iter().filter(|u| u.bytes >= 700 << 20).map(|u| u.name.to_lowercase()));
+        let us = {
+            let v = lock(&self.view);
+            games.extend(v.played.iter().map(|p| p.program.to_lowercase()));
+            [Some(std::process::id()), v.watchdog_pid].into_iter().flatten().collect::<Vec<_>>()
         };
-        match result {
-            Ok(t) => self.say(Mood::Good, t),
-            Err(t) => self.say(Mood::Bad, format!("{t}.")),
+        // Big programs take a moment, and the watchdog waits for a sign of life from here.
+        self.freeing = Some(std::thread::spawn(move || {
+            let before = os::ram::level().0;
+            let count = os::ram::free(&games, &us);
+            std::thread::sleep(Duration::from_secs(1));
+            (count, before.saturating_sub(os::ram::level().0))
+        }));
+    }
+
+    fn ram_is_back(&mut self) {
+        let Some(t) = self.freeing.take_if(|t| t.is_finished()) else { return };
+        let Ok((count, bytes)) = t.join() else { return };
+        self.freed_at = Some(Instant::now());
+        match bytes >> 20 {
+            0..100 => self.say(Mood::Info, "There was nothing worth getting back."),
+            mb => self.say(
+                Mood::Good,
+                format!("Got {:.1} GB of RAM back from {count} processes.", mb as f64 / 1024.0),
+            ),
+        }
+    }
+
+    /// Helps a game by itself, if you want that.
+    fn watch_level(&mut self) {
+        let rested = self.freed_at.is_none_or(|t| t.elapsed() >= ram::PAUSE);
+        if self.auto_ram
+            && rested
+            && ram::is_tight(os::ram::level())
+            && os::window::front_is_full_screen()
+        {
+            self.free_ram();
         }
     }
 

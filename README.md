@@ -26,7 +26,8 @@ You need the normal NVIDIA driver. Windows may warn about an unknown publisher, 
 8. Open **Fans** for your own fan curve, a fixed speed or full speed. It works on HP gaming laptops and on cards that let the driver steer the fan.
 9. Pick a power level for the charger and one for the battery on the **Boost** page: Saver, Balanced or Highest.
 10. After each game Boost tells you in one sentence what held it back and what to do next. This needs the frame counter too. If the same game with the same settings gets slower over time, Boost warns you and says if the driver or heat is the reason.
-11. **Other people with your laptop** on the Boost page shows what others got out of the same model. You can share your own result too.
+11. **RAM** on the Boost page shows how full it is and who uses the most, with a button to close each one. On Windows, **Free RAM** takes back what programs in the background do not use right now, and a switch lets Throttle do that by itself while you play.
+12. **Other people with your laptop** on the Boost page shows what others got out of the same model. You can share your own result too.
 
 **Settings** has 4 designs (Cockpit, Glass, Studio and Terminal), 10 themes, colors, a different Drive page and sizes from 50 to 200 %.
 
@@ -61,6 +62,7 @@ Too little voltage can crash a game or freeze the PC, so save your work first. I
 * NVIDIA driver settings of a game stay in the driver, also when you uninstall Throttle. Turn them off on the Games page first if you do not want them.
 * Processor turbo only changes if you turn that on for a mode. The watchdog puts it back as well, and it never stays off after you close Throttle.
 * The test for the best balance can limit the top speed of your processor in one game. The watchdog puts that back like everything else. **Forget it** on the Games page removes the setup of a game.
+* **Free RAM** closes nothing and leaves games, voice chat and recording alone. It helps when your RAM is almost full. With enough free RAM it does not make anything faster, and the other programs can be slow for a moment when you go back to them.
 * **Share my result** only opens a page on GitHub with your laptop model, GPU, driver, clocks, game and frames filled in. You send it there yourself, and then everybody can see it with your GitHub name. Results of others are only shown and never used for your GPU.
 * The numbers use the font [Saira](https://github.com/Omnibus-Type/Saira), which is free under the SIL Open Font License. The license is in `assets/fonts`.
 

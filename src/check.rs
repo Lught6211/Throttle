@@ -168,7 +168,14 @@ pub fn steps(title: &str) -> (&'static [&'static str], Option<Place>) {
             ],
             Some(Place::Bios),
         ),
-        "RAM" => (&["Close browsers, launchers and other big programs before you play."], None),
+        "RAM" => (
+            &[
+                "Look at RAM on this page. It shows who uses the most, with a button to close it.",
+                "On Windows, press Free RAM there, or let Throttle do it by itself while you play.",
+                "Still full in every game? Then more RAM helps, if your laptop has a place for it.",
+            ],
+            None,
+        ),
         "Windows Game Mode" => (
             &["Open the page and turn the switch on."],
             Some(Place::Windows("Open Game Mode", "ms-settings:gaming-gamemode")),

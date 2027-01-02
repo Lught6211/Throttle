@@ -11,7 +11,6 @@ use windows::Win32::System::Performance::{
 use windows::Win32::System::Registry::{
     HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegGetValueW,
 };
-use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
 use windows::core::{PCWSTR, w};
 
 const KEY: PCWSTR = w!("HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0");
@@ -174,12 +173,7 @@ impl Cpu {
                 s.mhz = Some((base as f64 * pct / 100.0) as u32).filter(|m| *m > 0);
             }
         }
-        let mut m =
-            MEMORYSTATUSEX { dwLength: size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
-        if unsafe { GlobalMemoryStatusEx(&mut m) }.is_ok() {
-            s.ram_total = m.ullTotalPhys;
-            s.ram_used = m.ullTotalPhys.saturating_sub(m.ullAvailPhys);
-        }
+        (s.ram_used, s.ram_total) = super::ram::level();
         s
     }
 }

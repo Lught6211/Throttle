@@ -6,6 +6,11 @@ pub fn answers(_pid: u32, _title: &str, _wait_ms: u32) -> bool {
     true
 }
 
+/// Only used to get RAM back, which Linux does by itself.
+pub fn front_is_full_screen() -> bool {
+    false
+}
+
 pub fn show(_title: &str) {}
 
 /// For when our own window can not open.

@@ -22,6 +22,7 @@ pub mod os;
 #[path = "os/linux/mod.rs"]
 pub mod os;
 pub mod profiles;
+pub mod ram;
 pub mod report;
 pub mod sessions;
 pub mod shared;

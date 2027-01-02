@@ -61,6 +61,8 @@ pub struct Config {
     pub updating: Option<String>,
     /// Count the frames of your games.
     pub count_frames: bool,
+    /// Get RAM back by itself while you play.
+    pub auto_ram: bool,
     /// The X only hides the window. The icon next to the clock brings it back.
     pub stay_in_tray: bool,
     /// You saw the message about that.
@@ -121,6 +123,7 @@ impl Default for Config {
             seen_update: None,
             updating: None,
             count_frames: false,
+            auto_ram: false,
             stay_in_tray: true,
             knows_tray: false,
             system_title_bar: false,

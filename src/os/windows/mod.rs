@@ -15,6 +15,7 @@ pub mod pawn;
 pub mod pipe;
 pub mod power_plan;
 pub mod process;
+pub mod ram;
 pub mod remove;
 pub mod threads;
 pub mod tray;

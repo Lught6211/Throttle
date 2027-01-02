@@ -4,7 +4,7 @@ use super::calm::Entry;
 use super::{from_wide, raw};
 use std::collections::HashSet;
 use std::os::windows::io::{FromRawHandle, OwnedHandle};
-use windows::Win32::Foundation::{FILETIME, WAIT_OBJECT_0};
+use windows::Win32::Foundation::{FILETIME, HANDLE, WAIT_OBJECT_0};
 use windows::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
 };
@@ -31,7 +31,7 @@ impl Process {
         Self { handle }
     }
 
-    fn open_with(pid: u32, rights: PROCESS_ACCESS_RIGHTS) -> Result<Self, String> {
+    pub(super) fn open_with(pid: u32, rights: PROCESS_ACCESS_RIGHTS) -> Result<Self, String> {
         let h = unsafe { OpenProcess(rights, false, pid) }.map_err(|e| e.message())?;
         Ok(Self { handle: unsafe { OwnedHandle::from_raw_handle(h.0) } })
     }
@@ -187,11 +187,15 @@ pub fn force_close(pid: u32, name: &str, started: u64) -> Result<(), String> {
 pub use crate::shared::Memory;
 
 pub fn own_memory() -> Memory {
+    memory(unsafe { GetCurrentProcess() })
+}
+
+pub(super) fn memory(process: HANDLE) -> Memory {
     let mut m = PROCESS_MEMORY_COUNTERS_EX2::default();
     let mut ask = |size: usize| unsafe {
         m.cb = size as u32;
         K32GetProcessMemoryInfo(
-            GetCurrentProcess(),
+            process,
             (&raw mut m).cast::<PROCESS_MEMORY_COUNTERS>(),
             size as u32,
         )

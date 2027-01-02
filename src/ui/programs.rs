@@ -3,6 +3,7 @@
 use super::App;
 use super::theme::{accent, bold, dim, look, small, split_row, title};
 use crate::engine::{Cmd, View};
+use crate::ram::Program;
 use eframe::egui::{
     self, Align, Align2, FontId, Layout, Modal, Rect, RichText, Sense, Ui, UiBuilder, pos2, vec2,
 };
@@ -78,7 +79,7 @@ impl App {
                         if b.on_hover_text(format!("Asks first before it closes {}", u.name))
                             .clicked()
                         {
-                            self.closing = Some(u.clone());
+                            self.closing = Some((Program::new(vec![u.clone()]), "VRAM"));
                         }
                     } else {
                         ui.label(small("Protected")).on_hover_text("Windows needs this one.");
@@ -92,13 +93,13 @@ impl App {
 
     /// Nothing gets closed before you answer this.
     pub(super) fn close_question(&mut self, ctx: &egui::Context) {
-        let Some(user) = self.closing.clone() else { return };
+        let Some((program, what)) = self.closing.clone() else { return };
         let frame = egui::Frame::popup(&ctx.global_style()).inner_margin(22).corner_radius(8);
         let modal = Modal::new(egui::Id::unique("close program")).frame(frame).show(ctx, |ui| {
             ui.set_width(420.0);
-            let head = format!("Close {}?", user.name);
+            let head = format!("Close {}?", program.name);
             ui.label(RichText::new(head).font(bold(18.0)).color(look().strong));
-            ui.label(format!("It uses {} MB of VRAM.", user.bytes >> 20));
+            ui.label(format!("It uses {} MB of {what}.", program.bytes >> 20));
             ui.label(dim(
                 "Ask it to close works like clicking the X, so it can still save your work. Force close ends it right now and unsaved work is lost.",
             ));
@@ -123,7 +124,7 @@ impl App {
         if let Some(answer) = modal.inner {
             self.closing = None;
             if let Some(force) = answer {
-                self.engine.send(Cmd::CloseProgram { user, force });
+                self.engine.send(Cmd::CloseProgram { program, force });
             }
         }
     }

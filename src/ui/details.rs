@@ -117,6 +117,7 @@ impl App {
             "Games can tell you why your GPU is not full. Press Watch my games, play for a minute and look there again. If the GPU waits for the processor, overclocking does nothing, and the page shows what helps instead.",
             "Games tries different setups while you play and keeps what is really faster. On a laptop that includes a slower processor, because both chips share the same heat and watts. It also has the NVIDIA driver settings for that game.",
             "Fans gives you your own fan curve, a fixed speed or full speed. A hot chip always gets fast fans, no matter what you set.",
+            "RAM, on the Boost page, shows who fills it up. Free RAM helps when it is almost full. With enough free RAM it changes nothing.",
             "Battery and power, on the Boost page, picks how much power the PC may use with the charger and on battery.",
             "To count frames, turn it on under Boost, start a game and play. Look at Boost on a second screen, or after you played. Nothing shows up inside the game.",
             "While frames are counted, Boost also tells you after each game what held it back, and warns you if the same game gets slower over the weeks.",

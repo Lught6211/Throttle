@@ -176,10 +176,7 @@ impl Updater {
         self.set(State::Looking);
         let me = self.clone();
         std::thread::spawn(move || {
-            let (list, files) = places();
-            let r = net::get(&list, 4 << 20, |_| {})
-                .and_then(|bytes| newest(&String::from_utf8_lossy(&bytes), here(), &files));
-            me.set(match r {
+            me.set(match ask() {
                 Ok(Some(new)) => State::New(new),
                 Ok(None) => State::Newest,
                 Err(e) => State::Offline(e),
@@ -204,9 +201,14 @@ impl Updater {
     }
 
     fn run(&self, new: &New, exe: &Path) -> Result<bool, String> {
+        // Right after a release GitHub may not list its files yet, so our list can be too old.
+        let fresh = ask()?;
+        let new = fresh.as_ref().unwrap_or(new);
         let installed = remove::is_installed(exe);
         let file = if installed { &new.setup } else { &new.single };
-        let file = file.as_ref().ok_or("The release has no file for this kind of install")?;
+        let file = file.as_ref().ok_or(
+            "GitHub does not list the files of this version yet. Wait a minute and try again",
+        )?;
         let bytes = net::get(&file.url, BIGGEST, |done| {
             let percent = (done as u64 * 100 / file.size).min(100) as u32;
             let was = match &*self.lock() {
@@ -270,6 +272,13 @@ fn swap(exe: &Path, bytes: &[u8]) -> Result<(), String> {
 /// Can Throttle put a new version in place by itself here?
 pub fn supported() -> bool {
     cfg!(windows)
+}
+
+/// Gets the list of releases and finds the newest one.
+fn ask() -> Result<Option<New>, String> {
+    let (list, files) = places();
+    let bytes = net::get(&list, 4 << 20, |_| {})?;
+    newest(&String::from_utf8_lossy(&bytes), here(), &files)
 }
 
 /// The list of releases, and where files may come from.

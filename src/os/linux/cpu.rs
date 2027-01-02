@@ -89,12 +89,7 @@ impl Cpu {
             .filter(|l| l.starts_with("cpu MHz"))
             .filter_map(|l| l.split_once(':')?.1.trim().parse().ok())
             .collect();
-        let mem = read("/proc/meminfo").unwrap_or_default();
-        let kb = |key| {
-            info(&mem, key).and_then(|v| v.trim_end_matches(" kB").parse::<u64>().ok()).unwrap_or(0)
-                * 1024
-        };
-        let total = kb("MemTotal");
+        let (ram_used, ram_total) = super::ram::level();
         CpuStats {
             name: self.name.clone(),
             graphics: self.graphics.clone(),
@@ -103,8 +98,8 @@ impl Cpu {
             // The fastest thread says more than the average.
             mhz: speeds.into_iter().reduce(f32::max).map(|m| m as u32),
             temp_c: self.hottest_zone(),
-            ram_used: total.saturating_sub(kb("MemAvailable")),
-            ram_total: total,
+            ram_used,
+            ram_total,
         }
     }
 }

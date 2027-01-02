@@ -28,9 +28,9 @@ use crate::look::Design;
 use crate::os::power_plan;
 use crate::os::process::{give_back_memory, own_memory};
 use crate::os::tray::Tray;
-use crate::os::vram::VramUser;
 use crate::os::window;
 use crate::profiles::{Kind, Limit, Profile};
+use crate::ram::Program;
 use crate::sessions::Session;
 use crate::shared::Level;
 use crate::store::{Config, Store, Tuned};
@@ -129,7 +129,8 @@ pub struct App {
     /// The driver warning is unfolded.
     show_driver: bool,
     /// The program you may want to close.
-    closing: Option<VramUser>,
+    /// And which memory it is about.
+    closing: Option<(Program, &'static str)>,
     /// You clicked an uninstall button. True means settings too.
     asks_uninstall: Option<bool>,
     /// You said yes to it, so it happens once the window is closed.
@@ -288,6 +289,7 @@ impl App {
         app.open_page(tab);
         app.watch_programs();
         app.engine.send(Cmd::CountFrames(app.config.count_frames));
+        app.engine.send(Cmd::AutoRam(app.config.auto_ram));
         let clean = view.leftover.as_ref().is_none_or(|l| l.why.is_harmless());
         let needs_dog = !app.config.switches.is_empty()
             || app.config.fans != FanPlan::Auto
@@ -576,6 +578,7 @@ impl App {
             self.load_profile(kind, &view);
         }
         self.engine.send(Cmd::WatchVram(matches!(tab, Tab::Programs | Tab::Switches | Tab::Games)));
+        self.engine.send(Cmd::WatchRam(tab == Tab::Speed));
         self.engine.send(Cmd::WatchFans(tab == Tab::Fans));
         if matches!(tab, Tab::Speed | Tab::Lab | Tab::Games) {
             self.engine.send(Cmd::Check);
