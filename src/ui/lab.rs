@@ -146,15 +146,17 @@ impl App {
             });
             ui.add_enabled_ui(ready, |ui| {
                 let mut on = g.volt != Volt::Off;
+                let best = found.map_or(Volt::Off, |t| t.best.volt);
+                // A guess would only be a lower top speed, so your chip has to be searched first.
+                if !on && best == Volt::Off {
+                    ui.label(small("You can turn it on here after the search."));
+                    return;
+                }
+                if on && best == Volt::Off {
+                    ui.label(RichText::new("These values are not from a search, so they can make the GPU slower. Search now, or turn it off.").color(look().hot));
+                }
                 if switch(ui, &mut on, "Use it in Gaming").changed() {
-                    let best = found.map_or(Volt::Off, |t| t.best.volt);
-                    // Without a search there is only a careful guess.
-                    let middle = Volt::At {
-                        mv: (range.min + range.max * 2) / 3,
-                        mhz: view.stats.core_mhz.unwrap_or(0).max(1800) / 15 * 15,
-                    };
-                    let start = if best == Volt::Off { middle } else { best };
-                    self.config.profiles.gaming.volt = if on { start } else { Volt::Off };
+                    self.config.profiles.gaming.volt = if on { best } else { Volt::Off };
                     self.lab_volt = None;
                     self.lab_changed(view, on);
                 }
@@ -221,6 +223,9 @@ impl App {
                         self.lab_cpu = Some(mv);
                     }
                 });
+                if mv == saved {
+                    ui.label(small("Move the slider to the left first."));
+                }
                 if try_it(ui, mv != saved) {
                     self.config.profiles.gaming.cpu_mv = mv;
                     self.lab_cpu = None;

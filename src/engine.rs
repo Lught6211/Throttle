@@ -4,7 +4,7 @@
 mod compare;
 mod job;
 
-pub use job::Progress;
+pub use job::{Part, Progress};
 
 use crate::check::Facts;
 use crate::contest::{self, Idea};
@@ -29,6 +29,7 @@ use crate::sessions::{self, Live, Session};
 use crate::shared::{CpuStats, Level};
 use crate::store::{Learned, Saved, Store};
 use crate::tune::logic::Best;
+use crate::tune::prove::Gain;
 use crate::watchdog::client::Client;
 use crate::watchdog::messages::{FromDog, Help, ToDog, Why};
 use crate::watchdog::rig::{Rig, Source};
@@ -229,6 +230,8 @@ pub struct View {
     pub tuning: Option<Progress>,
     /// Result of auto optimize.
     pub found: Option<Best>,
+    /// How much faster that is than from the factory. Only after the whole scan.
+    pub gain: Option<Gain>,
     /// Which of the watched programs run now.
     pub running: HashSet<String>,
     pub history: Vec<Sample>,
@@ -414,6 +417,7 @@ impl Worker {
             trouble: 0,
             tuning: None,
             found: None,
+            gain: None,
             running: HashSet::new(),
             history: vec![],
             marks: vec![],
@@ -979,8 +983,7 @@ impl Worker {
             let v = lock(&self.view);
             (v.phase, v.stats.clone(), v.cpu.load_pct)
         };
-        // A desktop program also draws frames, but it does not keep the GPU busy.
-        if phase != Phase::Ready || stats.load_pct.is_none_or(|l| l < 25) {
+        if phase != Phase::Ready {
             return;
         }
         let pretend = self.is_pretend();
@@ -1002,10 +1005,7 @@ impl Worker {
             (v.phase, v.stats.clone(), v.now.clone(), v.why.clone(), mode, driver)
         };
         // Battery makes everything slower, and that is nobody's fault.
-        if phase != Phase::Ready
-            || stats.load_pct.is_none_or(|l| l < 40)
-            || (!self.is_pretend() && os::on_battery())
-        {
+        if phase != Phase::Ready || (!self.is_pretend() && os::on_battery()) {
             return;
         }
         let limit = why.filter(|w| w.program == f.program).and_then(|w| w.answer).map(|a| a.limit);
@@ -1034,6 +1034,10 @@ impl Worker {
     /// One more second of playing.
     fn on_frames(&mut self, f: Option<Frames>) {
         self.compare_second(f.as_ref());
+        // A desktop program also draws frames, but only games count.
+        let load = lock(&self.view).stats.load_pct;
+        let known = |f: &Frames| self.watch_programs.contains(&f.program.to_lowercase());
+        let f = f.filter(|f| crate::frames::is_game(f, load, known(f)));
         if let Some(f) = &f {
             self.look_for_limit(f);
             self.note_second(f);
@@ -1041,10 +1045,8 @@ impl Worker {
         let done = self.playing.poll(Instant::now());
         self.session_done(done);
         self.set(|v| {
-            // A desktop program also draws frames. Only real work for the GPU counts as a game.
             if let Some(f) = &f
                 && v.phase == Phase::Ready
-                && v.stats.load_pct.is_some_and(|l| l >= 40)
             {
                 let mode = v.mode.filter(|_| v.on).map_or(crate::frames::NO_MODE, |m| m.name());
                 add_second(&mut v.played, f, mode);

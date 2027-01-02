@@ -10,6 +10,7 @@ use crate::profiles::{Kind, Profile, Profiles};
 use crate::sessions::Session;
 use crate::shared::Level;
 use crate::tune::logic::{Best, Load};
+use crate::tune::prove::Gain;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::path::{Path, PathBuf};
 
@@ -63,6 +64,10 @@ pub struct Config {
     pub count_frames: bool,
     /// Get RAM back by itself while you play.
     pub auto_ram: bool,
+    /// What the scan on the first page brought.
+    pub faster: Option<Faster>,
+    /// Things on the first page that you do not want to see again.
+    pub skipped: Vec<String>,
     /// The X only hides the window. The icon next to the clock brings it back.
     pub stay_in_tray: bool,
     /// You saw the message about that.
@@ -85,6 +90,14 @@ impl Switch {
     pub fn is_for(&self, program: &str) -> bool {
         self.program.eq_ignore_ascii_case(program)
     }
+}
+
+/// How much faster this GPU got, measured with and without Throttle.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Faster {
+    pub gpu: String,
+    pub driver: String,
+    pub gain: Gain,
 }
 
 /// What auto optimize found out.
@@ -124,6 +137,8 @@ impl Default for Config {
             updating: None,
             count_frames: false,
             auto_ram: false,
+            faster: None,
+            skipped: vec![],
             stay_in_tray: true,
             knows_tray: false,
             system_title_bar: false,

@@ -381,9 +381,9 @@ impl App {
         // In a row of its own, or the text would stick to the left side of the button.
         let b = ui.horizontal(|ui| ui.add_enabled(can, b)).inner;
         if b.on_disabled_hover_text("Your driver has to allow clock changes for this").clicked() {
-            // The Boost page says what can happen, so the first time you read that.
+            // The first page says what can happen, so the first time you read that.
             match c.volt.yes().is_some() && !self.config.lab {
-                true => self.open_page(super::Tab::Speed),
+                true => self.open_page(super::Tab::Fix),
                 false => self.engine.send(Cmd::Optimize { volt: c.volt.yes().is_some() }),
             }
         }

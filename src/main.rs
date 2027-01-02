@@ -81,7 +81,7 @@ fn setup(args: &[String]) -> (Setup, Tab) {
         store,
         exe: std::env::current_exe().unwrap_or_default(),
     };
-    (setup, Tab::Home)
+    (setup, Tab::Fix)
 }
 
 /// `--demo` shows the app with a pretend GPU. Add `tune` or `details` to start on that page.
@@ -108,7 +108,8 @@ fn demo(args: &[String]) -> Option<(Setup, Tab)> {
         Some("programs") => Tab::Programs,
         Some("details") => Tab::Details,
         Some("settings") => Tab::Settings,
-        _ => Tab::Home,
+        Some("drive") => Tab::Home,
+        _ => Tab::Fix,
     };
     let setup = Setup {
         source: Source::Sim(gpu),

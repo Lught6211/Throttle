@@ -1,4 +1,4 @@
-//! The Boost page: the full scan, what costs speed, frames per second, and help while you play.
+//! The Boost page: what costs speed, RAM, power, frames per second, and help while you play.
 
 use super::theme::{
     accent, bold, choices, dim, dot, look, main_button, panel, small, split_row, switch, title,
@@ -6,14 +6,14 @@ use super::theme::{
 };
 use super::why::meter;
 use super::{App, Tab};
-use crate::check::{self, Place};
+use crate::check;
 use crate::engine::{Cmd, Mood, Phase, View};
 use crate::frames::Played;
 use crate::os;
 use crate::profiles::Kind;
 use crate::ram::is_tight;
 use crate::shared::Level;
-use eframe::egui::{Button, Grid, Label, ProgressBar, RichText, Ui};
+use eframe::egui::{Button, Grid, Label, RichText, Ui};
 
 /// Less than this is too short to compare.
 const ENOUGH_SECS: u32 = 20;
@@ -21,7 +21,6 @@ const ENOUGH_SECS: u32 = 20;
 impl App {
     pub(super) fn speed_page(&mut self, ui: &mut Ui, view: &View) {
         let mut again = false;
-        self.full_scan(ui, view);
         let me = std::cell::RefCell::new(&mut *self);
         two_parts(
             ui,
@@ -46,55 +45,6 @@ impl App {
         if again {
             self.engine.send(Cmd::Check);
         }
-    }
-
-    /// One button for everything Throttle can find out alone: clocks first, then the voltage.
-    fn full_scan(&mut self, ui: &mut Ui, view: &View) {
-        panel(ui, |ui| {
-            title(ui, "Full scan");
-            if let Some(t) = &view.tuning {
-                ui.label(t.stage);
-                ui.add(ProgressBar::new(t.done).desired_height(8.0).fill(accent()));
-                ui.horizontal(|ui| {
-                    if ui.button("Stop").clicked() {
-                        self.engine.send(Cmd::StopOptimize);
-                    }
-                    ui.label(small("Leave the PC alone until it is done."));
-                });
-                return;
-            }
-            let c = &view.controls;
-            let clocks = c.core.yes().is_some() || c.mem.yes().is_some();
-            let volt = c.volt.yes().is_some();
-            ui.label(dim(if volt {
-                "Finds the fastest safe clocks for your own GPU, then the lowest voltage for them. Less voltage means less heat, so a laptop can stay fast for longer. Takes about 14 minutes."
-            } else {
-                "Finds the fastest safe clocks for your own GPU. Takes about 9 minutes."
-            }));
-            if volt && !self.config.lab {
-                ui.label(small("The search for the voltage goes down until the GPU makes a mistake, so the screen can go black for a moment or the PC can restart. Save your work first. It never goes above the factory voltage."));
-            }
-            ui.horizontal_wrapped(|ui| {
-                let can = view.phase == Phase::Ready && clocks;
-                if ui.add_enabled(can, main_button("Scan everything")).clicked() {
-                    // The text above said what can go wrong.
-                    if volt {
-                        self.config.lab = true;
-                        self.save_config();
-                    }
-                    self.engine.send(Cmd::Optimize { volt });
-                }
-                if volt && ui.add_enabled(can, Button::new("Only the clocks")).clicked() {
-                    self.engine.send(Cmd::Optimize { volt: false });
-                }
-                ui.label(small("Close games first and plug in the charger."));
-            });
-            if !frames_work(view) {
-                return;
-            }
-            ui.add_space(4.0);
-            self.show_proof(ui, view);
-        });
     }
 
     /// How much power the PC may use, with the charger and without it.
@@ -240,9 +190,13 @@ impl App {
     fn frames(&mut self, ui: &mut Ui, view: &View) {
         panel(ui, |ui| {
             title(ui, "Frames per second");
+            self.show_proof(ui, view);
             if switch(ui, &mut self.config.count_frames, "Count the frames of my games").changed() {
                 self.save_config();
                 self.engine.send(Cmd::CountFrames(self.config.count_frames));
+                if self.config.count_frames && view.watchdog_pid.is_none() {
+                    self.engine.send(Cmd::GetReady);
+                }
             }
             ui.label(small("Windows itself reports each frame, and nothing is put into the game. Turn it on, start any game and play. This line shows the frames live, the table below collects them for each mode."));
             if self.config.count_frames {
@@ -305,13 +259,11 @@ impl App {
             ui.label(dim(
                 "The worst comes first. Fixing one of these often brings more than any overclock.",
             ));
-            let Some(facts) = &view.facts else {
+            if view.facts.is_none() {
                 ui.spinner();
                 return;
-            };
-            let brakes: Vec<_> = view.history.iter().filter_map(|s| s.stats.brake).collect();
-            let ram = (view.cpu.ram_used, view.cpu.ram_total);
-            let all = check::look(facts, &view.stats, ram, &brakes);
+            }
+            let all = self.findings(view);
             let (good, todo): (Vec<_>, Vec<_>) =
                 all.into_iter().partition(|f| f.level == check::Level::Good);
             if todo.is_empty() {
@@ -347,30 +299,16 @@ impl App {
             ui.label(RichText::new(f.title).font(bold(14.0)).color(look().strong));
         });
         ui.add(Label::new(dim(&f.text)).wrap());
-        let (steps, place) = check::steps(f.title);
-        if f.level == check::Level::Good || steps.is_empty() {
+        if f.level == check::Level::Good || check::steps(f.title).0.is_empty() {
             return;
         }
         ui.push_id(f.title, |ui| {
-            ui.collapsing("Show me how", |ui| {
-                for (i, step) in steps.iter().enumerate() {
-                    ui.add(Label::new(format!("{}. {step}", i + 1)).wrap());
-                }
-                match place {
-                    Some(Place::Windows(text, page)) if cfg!(windows) => {
-                        if ui.button(text).clicked() {
-                            os::launch::open(page);
-                        }
-                    }
-                    Some(Place::Bios) => self.bios_button(ui),
-                    _ => {}
-                }
-            });
+            ui.collapsing("Show me how", |ui| self.how_to(ui, f.title));
         });
     }
 
     /// Asks twice, because a restart closes everything.
-    fn bios_button(&mut self, ui: &mut Ui) {
+    pub(super) fn bios_button(&mut self, ui: &mut Ui) {
         ui.horizontal_wrapped(|ui| {
             if !self.ask_bios {
                 self.ask_bios = ui.button("Restart into the BIOS").clicked();

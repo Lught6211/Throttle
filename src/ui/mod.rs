@@ -3,6 +3,7 @@
 mod cockpit;
 mod details;
 mod fans;
+mod fix;
 mod games;
 mod home;
 mod lab;
@@ -33,7 +34,7 @@ use crate::profiles::{Kind, Limit, Profile};
 use crate::ram::Program;
 use crate::sessions::Session;
 use crate::shared::Level;
-use crate::store::{Config, Store, Tuned};
+use crate::store::{Config, Faster, Store, Tuned};
 use crate::tune::logic::Best;
 use crate::update::{RESTARTED, Updater};
 use crate::watchdog::messages::Help;
@@ -52,6 +53,7 @@ use theme::{
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
+    Fix,
     Home,
     Tune,
     Speed,
@@ -66,22 +68,23 @@ pub enum Tab {
 }
 
 impl Tab {
-    const ALL: [Tab; 11] = [
-        Tab::Home,
-        Tab::Tune,
+    /// Always in the bar. This is all most people need.
+    const MAIN: [Tab; 4] = [Tab::Fix, Tab::Home, Tab::Games, Tab::Settings];
+    /// Behind More.
+    const MORE: [Tab; 8] = [
         Tab::Speed,
-        Tab::Games,
         Tab::Fans,
+        Tab::Tune,
         Tab::Lab,
         Tab::Switches,
         Tab::Programs,
         Tab::Details,
-        Tab::Settings,
         Tab::Help,
     ];
 
     fn name(self) -> &'static str {
         match self {
+            Tab::Fix => "Speed up",
             Tab::Home => "Drive",
             Tab::Speed => "Boost",
             Tab::Tune => "Tune",
@@ -202,6 +205,8 @@ pub struct App {
     community: Community,
     /// The last game you were told about while the window was hidden.
     told_game: Option<Session>,
+    /// What you said you fixed, and when.
+    did: Option<(String, Instant)>,
     /// Sliders of the Lab page.
     lab_volt: Option<(u32, u32)>,
     lab_cpu: Option<i32>,
@@ -275,6 +280,7 @@ impl App {
             card_copied: None,
             community: Community::default(),
             told_game: engine.view().last_game,
+            did: None,
             lab_volt: None,
             lab_cpu: None,
             engine,
@@ -293,7 +299,9 @@ impl App {
         let clean = view.leftover.as_ref().is_none_or(|l| l.why.is_harmless());
         let needs_dog = !app.config.switches.is_empty()
             || app.config.fans != FanPlan::Auto
-            || app.config.bar_test.is_some();
+            || app.config.bar_test.is_some()
+            // Windows only tells an administrator about frames.
+            || app.config.count_frames;
         // A mode from last time goes on, if you get asked for permission anyway.
         let old = app.last_mode_on(&view).map(|(k, _)| k).filter(|_| needs_dog);
         let start = old.or(app.config.on_start.then_some(app.kind));
@@ -401,7 +409,8 @@ impl App {
     fn watch_programs(&self) {
         let switches = self.config.switches.iter().map(|s| &s.program);
         let test = self.config.bar_test.iter().map(|t| &t.program);
-        let names = switches.chain(test).map(|n| n.to_lowercase()).collect();
+        let games = self.config.games.iter().map(|p| games::file_name(p));
+        let names = switches.chain(test).cloned().chain(games).map(|n| n.to_lowercase()).collect();
         self.engine.send(Cmd::WatchPrograms(names));
     }
 
@@ -445,6 +454,13 @@ impl App {
                     self.pending = Some((Kind::Gaming, self.draft.clone()));
                 }
             }
+        }
+        if let (Some(gain), Some(info)) = (view.gain, &view.info)
+            && self.config.faster.as_ref().is_none_or(|f| f.gain != gain)
+        {
+            let (gpu, driver) = (info.uuid.clone(), info.driver.clone());
+            self.config.faster = Some(Faster { gpu, driver, gain });
+            self.save_config();
         }
         if view.last_game != self.told_game {
             self.told_game = view.last_game.clone();
@@ -579,8 +595,9 @@ impl App {
         }
         self.engine.send(Cmd::WatchVram(matches!(tab, Tab::Programs | Tab::Switches | Tab::Games)));
         self.engine.send(Cmd::WatchRam(tab == Tab::Speed));
+        self.did = None;
         self.engine.send(Cmd::WatchFans(tab == Tab::Fans));
-        if matches!(tab, Tab::Speed | Tab::Lab | Tab::Games) {
+        if matches!(tab, Tab::Fix | Tab::Speed | Tab::Lab | Tab::Games) {
             self.engine.send(Cmd::Check);
         }
     }
@@ -646,34 +663,29 @@ impl App {
         self.apply_draft(known);
     }
 
-    /// The pages, in one line.
+    /// The pages, in one line. The ones that few people need are behind More.
     fn nav(&mut self, ui: &mut Ui) {
         ui.spacing_mut().item_spacing.x = 2.0;
-        for tab in self.tabs() {
-            let on = self.tab == tab;
-            let font = if on { bold(NAV) } else { FontId::proportional(NAV) };
-            let color = if on { look().strong } else { look().muted };
-            let text = ui.painter().layout_no_wrap(tab.name().into(), font.clone(), color);
-            let size = vec2(text.size().x + 22.0, 34.0);
-            let (rect, r) = ui.allocate_exact_size(size, Sense::click());
-            r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, tab.name()));
-            let p = ui.painter();
-            let color = if on || r.hovered() { look().strong } else { look().muted };
-            p.text(rect.center(), Align2::CENTER_CENTER, tab.name(), font, color);
-            let lit = ui.ctx().animate_bool(r.id, on);
-            let half = (text.size().x / 2.0) * lit;
-            let line = egui::Rect::from_center_size(
-                pos2(rect.center().x, rect.bottom() - 1.5),
-                vec2(half * 2.0, 3.0),
-            );
-            p.rect_filled(line, 2, accent());
-            if r.has_focus() {
-                p.rect_stroke(rect, 8, Stroke::new(1.0, look().strong), egui::StrokeKind::Inside);
-            }
-            if r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+        for tab in Tab::MAIN {
+            if nav_item(ui, tab.name(), self.tab == tab, false).clicked() {
                 self.open_page(tab);
             }
         }
+        let inside = self.more_tabs().contains(&self.tab);
+        let r = nav_item(ui, self.more_name(), inside, true);
+        egui::Popup::menu(&r).show(|ui| {
+            ui.set_min_width(150.0);
+            for tab in self.more_tabs() {
+                if ui.selectable_label(self.tab == tab, tab.name()).clicked() {
+                    self.open_page(tab);
+                }
+            }
+        });
+    }
+
+    /// Shows where you are, also if that page is behind More.
+    fn more_name(&self) -> &'static str {
+        if self.more_tabs().contains(&self.tab) { self.tab.name() } else { "More" }
     }
 
     /// The Studio design has the pages on the left, if there is room.
@@ -711,8 +723,12 @@ impl App {
     }
 
     fn tabs(&self) -> Vec<Tab> {
+        Tab::MAIN.into_iter().chain(self.more_tabs()).collect()
+    }
+
+    fn more_tabs(&self) -> Vec<Tab> {
         let advanced = self.config.advanced;
-        Tab::ALL.into_iter().filter(|t| advanced || !t.is_advanced()).collect()
+        Tab::MORE.into_iter().filter(|t| advanced || !t.is_advanced()).collect()
     }
 
     /// Title, pages and buttons. One line if there is room, or two.
@@ -722,14 +738,11 @@ impl App {
             self.header(ui, view);
             return self.driver_note(ui, view);
         }
-        let nav: f32 = self
-            .tabs()
-            .iter()
-            .map(|t| {
-                ui.painter().layout_no_wrap(t.name().into(), bold(NAV), look().strong).size().x
-                    + 24.0
-            })
-            .sum();
+        let names = Tab::MAIN.iter().map(|t| t.name()).chain([self.more_name()]);
+        let wide = |n: &str| {
+            ui.painter().layout_no_wrap(n.into(), bold(NAV), look().strong).size().x + 24.0
+        };
+        let nav = names.map(wide).sum::<f32>() + ARROW;
         let all = ui.available_width();
         // The left and the right part need about this much.
         let one_line = all >= nav + 2.0 * 440.0;
@@ -1202,6 +1215,7 @@ impl eframe::App for App {
                 // Leave room for the scroll bar.
                 let all = ui.available_width() - 14.0;
                 let width = match self.tab {
+                    Tab::Fix => all.min(860.0),
                     Tab::Home | Tab::Tune => all,
                     Tab::Speed | Tab::Games | Tab::Fans | Tab::Lab => all.min(TEXT_WIDTH * 1.35),
                     _ => all.min(TEXT_WIDTH),
@@ -1217,6 +1231,7 @@ impl eframe::App for App {
                     }
                     self.messages(ui, &view);
                     match self.tab {
+                        Tab::Fix => self.fix_page(ui, &view),
                         Tab::Home => self.home_page(ui, &view, bottom),
                         Tab::Tune => self.tune_page(ui, &view, bottom),
                         Tab::Speed => self.speed_page(ui, &view),
@@ -1289,6 +1304,32 @@ const ASIDE: egui::Pos2 = pos2(-20_000.0, -20_000.0);
 
 /// Size of the page names.
 const NAV: f32 = 15.0;
+/// Room for the small arrow next to More.
+const ARROW: f32 = 14.0;
+
+fn nav_item(ui: &mut Ui, name: &str, on: bool, arrow: bool) -> egui::Response {
+    let font = if on { bold(NAV) } else { FontId::proportional(NAV) };
+    let text = ui.painter().layout_no_wrap(name.into(), font.clone(), look().strong).size().x;
+    let more = if arrow { ARROW } else { 0.0 };
+    let (rect, r) = ui.allocate_exact_size(vec2(text + 22.0 + more, 34.0), Sense::click());
+    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, name));
+    let p = ui.painter();
+    let color = if on || r.hovered() { look().strong } else { look().muted };
+    let c = rect.center() - vec2(more / 2.0, 0.0);
+    p.text(c, Align2::CENTER_CENTER, name, font, color);
+    if arrow {
+        let at = pos2(rect.right() - 15.0, c.y + 1.0);
+        let points = [vec2(-4.0, -2.0), vec2(4.0, -2.0), vec2(0.0, 3.0)].map(|v| at + v);
+        p.add(egui::Shape::convex_polygon(points.to_vec(), color, Stroke::NONE));
+    }
+    let half = text / 2.0 * ui.ctx().animate_bool(r.id, on);
+    let line = egui::Rect::from_center_size(pos2(c.x, rect.bottom() - 1.5), vec2(half * 2.0, 3.0));
+    p.rect_filled(line, 2, accent());
+    if r.has_focus() {
+        p.rect_stroke(rect, 8, Stroke::new(1.0, look().strong), egui::StrokeKind::Inside);
+    }
+    r.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
 
 fn driver_of(view: &View) -> &str {
     view.info.as_ref().map_or("", |i| i.driver.as_str())

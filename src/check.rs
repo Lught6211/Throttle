@@ -118,7 +118,7 @@ pub fn steps(title: &str) -> (&'static [&'static str], Option<Place>) {
                 "Lift the back of the laptop by two or three centimeters, so it can breathe.",
                 "Blow the dust out of the fans while the laptop is off.",
                 "Pick a stronger curve on the Fans page.",
-                "Run the full scan with the lowest voltage. Less voltage means less heat.",
+                "Run the scan on the Speed up page. Less voltage means less heat.",
             ],
             None,
         ),
@@ -126,7 +126,7 @@ pub fn steps(title: &str) -> (&'static [&'static str], Option<Place>) {
             &[
                 "Look on the NVIDIA page if there is an even newer driver, and try that one first.",
                 "If not, install the old driver again. Pick \"Custom\" and \"Clean installation\" in its setup.",
-                "Run the full scan again, because every driver is a bit different.",
+                "Run the scan on the Speed up page again, because every driver is a bit different.",
             ],
             Some(Place::Windows(
                 "Open the driver page",

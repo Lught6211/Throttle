@@ -1,6 +1,6 @@
 # Throttle
 
-Makes your NVIDIA GPU faster, cooler or quieter with one click, and puts the old settings back if anything ever goes wrong.
+Finds out why your gaming laptop is slow, fixes what it can with one click and proves the difference. If anything ever goes wrong, it puts the old settings back.
 
 Works on Windows 10 and 11 and on Linux, on desktops and laptops.
 
@@ -16,18 +16,19 @@ You need the normal NVIDIA driver. Windows may warn about an unknown publisher, 
 
 ## Use
 
-1. Click a mode: **Gaming**, **AI work**, **Quiet** or **Balanced**. **Off** means no mode, so the GPU runs like without Throttle.
-2. Press **Keep** if everything looks fine. If you do nothing, the old settings come back.
-3. Run **Scan everything** on the **Boost** page once. It finds the best safe clocks for your own GPU and then the lowest voltage for them, in about 14 minutes.
-4. Look at **What holds this PC back** on the same page. It lists the worst thing first, like a single RAM stick, a weak charger or a screen that runs through the wrong chip, and shows you step by step how to fix it.
-5. Want proof? Turn on **Count the frames of my games** on the Boost page, then play the same place with **Off** and with **Gaming**. Boost shows the difference, also as a picture that you can paste into a chat.
-6. Tell it how a mode feels, like too hot or too slow, and it adjusts itself.
-7. Open **Games** and press **Watch my games**. After a minute of playing it tells you why your GPU is not full: the processor, the VRAM, a frame limit, heat or watts. Then start the test while you play. Throttle switches between setups, compares the frames and keeps what is really faster in that game. On a laptop it also tries a slower processor, because both chips share the same heat and watts. You can also set the NVIDIA driver settings of a game there, test Resizable BAR, and add a game by its exe file.
-8. Open **Fans** for your own fan curve, a fixed speed or full speed. It works on HP gaming laptops and on cards that let the driver steer the fan.
-9. Pick a power level for the charger and one for the battery on the **Boost** page: Saver, Balanced or Highest.
-10. After each game Boost tells you in one sentence what held it back and what to do next. This needs the frame counter too. If the same game with the same settings gets slower over time, Boost warns you and says if the driver or heat is the reason.
-11. **RAM** on the Boost page shows how full it is and who uses the most, with a button to close each one. On Windows, **Free RAM** takes back what programs in the background do not use right now, and a switch lets Throttle do that by itself while you play.
-12. **Other people with your laptop** on the Boost page shows what others got out of the same model. You can share your own result too.
+1. Open Throttle and press **Make my laptop faster**. Save your work and close your games first, it takes about 16 minutes.
+2. It looks for problems like a single RAM stick, a weak charger or a screen that runs through the wrong chip. Then it finds the fastest safe clocks and the lowest voltage for your own GPU.
+3. At the end it measures with and without Throttle in turns and shows you one number. You can copy it as a picture.
+4. Press **Keep** if everything looks fine. If you do nothing, the old settings come back, and you can turn the faster setup on later with the switch.
+5. Below that you always see the one thing that is worth doing next, step by step. Press **I did it, check again** and Throttle looks if it worked.
+6. Then play. Throttle counts your frames from outside, tells you what held each game back and can find the best setup for it. On a laptop that includes the balance between processor and GPU, because both share the same heat and watts.
+
+The other pages:
+
+* **Drive** has the gauges and the modes: **Gaming**, **AI work**, **Quiet**, **Balanced** and **Off**. Tell it how a mode feels, like too hot or too slow, and it adjusts itself.
+* **Games** is about one game: why your GPU is not full, the test for the best setup, the NVIDIA driver settings and Resizable BAR. Most games show up by themselves. Add yours by its exe file if it does not.
+* **Boost**, behind **More**, has the RAM, the power level for charger and battery, the frame counter and what other people with the same laptop got.
+* **Fans**, behind **More**, has your own fan curve, a fixed speed or full speed. It works on HP gaming laptops and on cards that let the driver steer the fan.
 
 **Settings** has 4 designs (Cockpit, Glass, Studio and Terminal), 10 themes, colors, a different Drive page and sizes from 50 to 200 %.
 
@@ -48,7 +49,7 @@ Too little voltage can crash a game or freeze the PC, so save your work first. I
 
 ## Update and uninstall
 
-* **Update:** Throttle tells you when a new version is on GitHub. **Update now** installs it over the old one, and **Open the release page** is there if that does not work. You can also run the new setup by hand. Your modes and results stay. Run the scan again only after a new NVIDIA driver, and the app tells you when.
+* **Update:** Throttle tells you when a new version is on GitHub. **Update now** installs it over the old one, and **Open the release page** is there if that does not work. You can also run the new setup by hand. Your modes and results stay. Run it again only after a new NVIDIA driver, and the app tells you when.
 * **Uninstall:** go to **Settings**. You can keep your settings for later or delete everything.
 
 ## Good to know
@@ -91,6 +92,6 @@ cargo install --locked cargo-zigbuild
 
 If the build stops with `memory allocation failed`, your PC ran out of RAM. Close other programs, or set `CARGO_BUILD_JOBS` to 4 first.
 
-To give a new version to everybody, make a release on GitHub with a tag like `v2.3.0` and put the files from `dist` into it. Do not rename them, because Throttle looks for these names.
+To give a new version to everybody, make a release on GitHub with a tag like `v3.0.0` and put the files from `dist` into it. Do not rename them, because Throttle looks for these names.
 
 For working on the code: `cargo test` runs the tests, and `cargo run -- --demo` starts the app with a pretend GPU.

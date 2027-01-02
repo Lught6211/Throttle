@@ -109,17 +109,18 @@ impl App {
     pub(super) fn help_page(&mut self, ui: &mut Ui) {
         title(ui, "How it works");
         for text in [
+            "Speed up is the place to start. One button finds the best clocks and the lowest voltage for your own GPU and measures the difference. Below the result you always see the one thing that is worth doing next.",
             "Click a mode on Drive to turn it on. The first time you get a countdown. Press Keep if everything looks fine. If you do nothing, the old settings come back.",
             "Off on Drive means no mode. NVIDIA decides the clocks then, like without Throttle.",
             "Auto optimize runs a test on your GPU and goes up in small steps until it finds the limit. Then it takes a step back and puts the result into Gaming and Quiet.",
             "If heat holds the GPU back, Auto optimize also looks for the top speed that is fastest on a hot GPU. That can be a lower one.",
-            "Boost has the full scan: the best clocks and the lowest voltage for your own GPU, with one click. Below it you see what holds your PC back, the worst first, and how to fix it step by step.",
+            "Boost, behind More, lists everything that holds your PC back, the worst first, and how to fix it step by step.",
             "Games can tell you why your GPU is not full. Press Watch my games, play for a minute and look there again. If the GPU waits for the processor, overclocking does nothing, and the page shows what helps instead.",
             "Games tries different setups while you play and keeps what is really faster. On a laptop that includes a slower processor, because both chips share the same heat and watts. It also has the NVIDIA driver settings for that game.",
             "Fans gives you your own fan curve, a fixed speed or full speed. A hot chip always gets fast fans, no matter what you set.",
             "RAM, on the Boost page, shows who fills it up. Free RAM helps when it is almost full. With enough free RAM it changes nothing.",
             "Battery and power, on the Boost page, picks how much power the PC may use with the charger and on battery.",
-            "To count frames, turn it on under Boost, start a game and play. Look at Boost on a second screen, or after you played. Nothing shows up inside the game.",
+            "Throttle counts frames once it has administrator rights. Just start a game and play. If it does not see your game, add it on the Games page. Look at Boost on a second screen, or after you played. Nothing shows up inside the game.",
             "While frames are counted, Boost also tells you after each game what held it back, and warns you if the same game gets slower over the weeks.",
             "Lab, in the Advanced view, has the stronger tools: undervolt, and more watts on HP laptops. Read the note there first.",
             "Tell it how a mode feels and it adjusts itself. Tune, in the Advanced view, lets you set every value by hand.",

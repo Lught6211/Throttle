@@ -75,7 +75,9 @@ impl Best {
     pub fn is_believable(&self) -> bool {
         // No RTX card runs slower than these under load, so the real gain is always below this.
         let most = |mhz: i32, clock: i32| f64::from(mhz * 100 / clock) + 5.0;
-        self.core_gain <= most(self.core_mhz, 1200)
+        // At its watt limit a GPU can also get faster from less voltage alone.
+        let volt = if self.volt == Volt::Off { 0.0 } else { 20.0 };
+        self.core_gain <= most(self.core_mhz, 1200) + volt
             && self.mem_gain <= most(self.mem_mhz, 4000)
             && self.cap_gain <= 30.0
     }

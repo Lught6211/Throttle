@@ -98,6 +98,7 @@ impl App {
                     self.config.games.remove(i);
                     self.game.clear();
                     self.save_config();
+                    self.watch_programs();
                 }
                 ui.add(Label::new(small(path)).truncate());
             });
@@ -137,6 +138,7 @@ impl App {
         if !self.config.games.iter().any(|p| p.eq_ignore_ascii_case(&path)) {
             self.config.games.push(path);
             self.save_config();
+            self.watch_programs();
         }
     }
 
@@ -373,6 +375,12 @@ impl App {
 
     /// A finished test in a game: use the new setup from now on.
     pub(super) fn use_report(&mut self, r: &Report) {
+        // This game had its turn, whatever came out.
+        let tried = format!("tune {}", r.program.to_lowercase());
+        if !self.config.skipped.contains(&tried) {
+            self.config.skipped.push(tried);
+            self.save_config();
+        }
         if !r.saves || !r.found_something() {
             return;
         }
@@ -386,7 +394,7 @@ impl App {
     }
 }
 
-fn file_name(path: &str) -> String {
+pub(super) fn file_name(path: &str) -> String {
     path.rsplit(['\\', '/']).next().unwrap_or(path).to_owned()
 }
 
@@ -404,8 +412,8 @@ fn already_on(p: &Profile) -> Vec<String> {
 
 /// In a laptop both chips share their heat and watts. And can we slow the processor down?
 fn shares_cooling(view: &View) -> bool {
-    let laptop = view.info.as_ref().is_some_and(|i| i.name.contains("Laptop"));
-    (laptop || pretend(view)) && view.controls.turbo.yes().is_some_and(can_limit_cpu)
+    (super::fix::is_laptop(view) || pretend(view))
+        && view.controls.turbo.yes().is_some_and(can_limit_cpu)
 }
 
 fn can(view: &View) -> Can {

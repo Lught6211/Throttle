@@ -161,7 +161,14 @@ impl App {
 
     /// The picture, on top of everything. Copying takes a photo of just this part of the window.
     pub(super) fn proof_card(&mut self, ctx: &Context, view: &View) {
-        let Some(p) = proof(&view.played).filter(|_| self.card) else {
+        let game = proof(&view.played).map(|p| (p, "fps"));
+        // Without a game it is our own test, where factory speed has 100 points.
+        let test = || {
+            let after = 100.0 + self.config.faster.as_ref()?.gain.percent();
+            let program = "Built in GPU test".into();
+            Some((Proof { program, mode: "Gaming".into(), before: 100.0, after }, "points"))
+        };
+        let Some((p, unit)) = game.or_else(test).filter(|_| self.card) else {
             self.card = false;
             return;
         };
@@ -170,7 +177,7 @@ impl App {
         let frame = Frame::popup(&ctx.global_style()).inner_margin(14).corner_radius(8);
         let modal = Modal::new(Id::unique("card")).frame(frame).show(ctx, |ui| {
             let (rect, _) = ui.allocate_exact_size(vec2(width, CARD.y), Sense::hover());
-            draw(ui, rect, &p, view);
+            draw(ui, rect, &p, unit, view);
             ui.add_space(10.0);
             ui.horizontal(|ui| {
                 if ui.add(main_button("Copy picture")).clicked() {
@@ -218,7 +225,7 @@ fn cut(image: &ColorImage, part: Rect, zoom: f32) -> ColorImage {
     ColorImage::new([x1 - x0, y1 - y0], pixels.collect())
 }
 
-fn draw(ui: &Ui, r: Rect, p: &Proof, view: &View) {
+fn draw(ui: &Ui, r: Rect, p: &Proof, unit: &str, view: &View) {
     let c = solid();
     let paint = ui.painter();
     paint.rect_filled(r, 0, c.panel);
@@ -244,7 +251,7 @@ fn draw(ui: &Ui, r: Rect, p: &Proof, view: &View) {
 
     // Two bars with the same scale, so nobody gets a wrong picture.
     let most = p.before.max(p.after).max(1.0) as f32;
-    let width = r.width() - 64.0 - 110.0;
+    let width = r.width() - 64.0 - 130.0;
     for (i, (name, fps)) in
         [("Without Throttle", p.before), ("With Throttle", p.after)].iter().enumerate()
     {
@@ -260,7 +267,7 @@ fn draw(ui: &Ui, r: Rect, p: &Proof, view: &View) {
             at,
             y + 24.0,
             top,
-            format!("{fps:.0} fps"),
+            format!("{fps:.0} {unit}"),
             bold(24.0),
             if on { c.strong } else { c.muted },
         );
@@ -270,7 +277,12 @@ fn draw(ui: &Ui, r: Rect, p: &Proof, view: &View) {
         left,
         foot,
         Align2::LEFT_CENTER,
-        "Measured in the game with Throttle".into(),
+        (if unit == "fps" {
+            "Measured in the game with Throttle"
+        } else {
+            "Measured with Throttle"
+        })
+        .into(),
         plain(13.0),
         c.muted,
     );

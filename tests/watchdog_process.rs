@@ -1022,6 +1022,9 @@ fn the_full_scan_finds_clocks_and_voltage() {
     let now = b.state().settings;
     assert_eq!((now.core_mhz, now.volt), (Some(60), Some(best.volt)));
     assert_ne!(best.volt, Volt::Off);
+    // The pretend GPU has 2000 and 8000 points, and one more for each MHz.
+    let gain = e.view().gain.expect("the scan ends with a proof");
+    assert!((gain.core - 3.0).abs() < 0.01 && (gain.mem - 2.5).abs() < 0.01, "{gain:?}");
     e.send(Cmd::Confirm);
     see(&e, "the confirm", 5, |v| v.on && v.mode == Some(Kind::Gaming));
     e.quit(false);
@@ -1040,9 +1043,10 @@ fn the_full_scan_keeps_the_clocks_if_the_voltage_has_no_room() {
     });
     let e = b.engine();
     e.send(Cmd::Optimize { volt: true });
-    see(&e, "the message", 300, |v| says(v, "Gaming has the best clocks"));
+    see(&e, "the result", 300, is_waiting);
     let best = e.view().found.unwrap();
     assert_eq!((best.core_mhz, best.mem_mhz, best.volt), (60, 200, Volt::Off));
-    assert!(b.is_stock(), "nothing stays on before you click Gaming");
+    assert_eq!(b.state().settings.core_mhz, Some(60), "the clocks are still good");
     e.quit(false);
+    assert!(b.is_stock());
 }

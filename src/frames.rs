@@ -40,6 +40,53 @@ impl Played {
     }
 }
 
+/// These draw a lot of frames too, but nobody plays them.
+const NO_GAMES: [&str; 34] = [
+    "applicationframehost",
+    "brave",
+    "chrome",
+    "claude",
+    "code",
+    "devenv",
+    "discord",
+    "epicgameslauncher",
+    "explorer",
+    "firefox",
+    "mpc-hc64",
+    "ms-teams",
+    "msedge",
+    "msedgewebview2",
+    "nvidia app",
+    "nvidia overlay",
+    "obs64",
+    "opera",
+    "photoshop",
+    "powerpnt",
+    "robloxstudiobeta",
+    "searchhost",
+    "slack",
+    "spotify",
+    "startmenuexperiencehost",
+    "steam",
+    "steamwebhelper",
+    "taskmgr",
+    "telegram",
+    "vivaldi",
+    "vlc",
+    "whatsapp",
+    "windowsterminal",
+    "zoom",
+];
+
+/// Is this a game? One with a frame limit hardly loads the GPU, so the load alone says little.
+/// `known` means you added it yourself or it has a mode.
+pub fn is_game(f: &Frames, load: Option<u32>, known: bool) -> bool {
+    let name = f.program.to_lowercase();
+    let name = name.strip_suffix(".exe").unwrap_or(&name);
+    let other = NO_GAMES.contains(&name) || name.starts_with("throttle");
+    known || (!other && f.fps >= 25.0 && load.is_some_and(|l| l >= 15))
+}
+
 /// Shorter than this says nothing about a game.
 const PROOF_SECS: u32 = 60;
 
@@ -182,6 +229,16 @@ mod tests {
     use super::*;
 
     const START: u64 = 1_000 * SECOND;
+
+    #[test]
+    fn a_light_game_is_still_a_game() {
+        let f = |program: &str, fps| Frames { program: program.into(), fps, low: 20.0 };
+        assert!(is_game(&f("RobloxPlayerBeta.exe", 200.0), Some(22), false));
+        assert!(is_game(&f("RobloxPlayerBeta.exe", 60.0), Some(4), true), "you added it");
+        assert!(!is_game(&f("Chrome.exe", 240.0), Some(60), false));
+        assert!(!is_game(&f("Throttle-3.0.0.exe", 240.0), Some(60), false));
+        assert!(!is_game(&f("notepad.exe", 60.0), Some(3), false));
+    }
 
     #[test]
     fn the_proof_needs_the_same_game_with_and_without_a_mode() {

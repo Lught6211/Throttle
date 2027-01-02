@@ -7,6 +7,7 @@
 
 pub mod heat;
 pub mod logic;
+pub mod prove;
 pub mod runner;
 pub mod stress;
 pub mod volt;

@@ -3,7 +3,7 @@ members = ["xtask"]
 
 [package]
 name = "throttle"
-version = "2.7.0"
+version = "3.0.0"
 edition = "2024"
 rust-version = "1.95"
 description = "Safe NVIDIA GPU tuner for gaming, development and AI work"

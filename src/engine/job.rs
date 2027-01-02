@@ -7,6 +7,7 @@ use crate::os;
 use crate::profiles::Kind;
 use crate::store::Trying;
 use crate::tune::logic::{Best, Load, Next, Outcome, Plan as TunePlan, Try, Tuner};
+use crate::tune::prove::{Gain, Prover};
 use crate::tune::runner::Test;
 use crate::tune::stress::Card;
 use crate::tune::volt::VoltTuner;
@@ -23,6 +24,7 @@ const LOOK_SECS: u64 = 60;
 #[derive(Debug, Clone, PartialEq)]
 pub struct Progress {
     pub stage: &'static str,
+    pub part: Part,
     /// 0 to 1.
     pub done: f32,
     pub core_mhz: i32,
@@ -31,10 +33,19 @@ pub struct Progress {
     pub volt: Volt,
 }
 
-/// The two searches. Both say what to try next and learn from the result.
+/// What the scan is busy with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Part {
+    Clocks,
+    Voltage,
+    Proof,
+}
+
+/// The two searches and the last check. All say what to try next and learn from the result.
 enum Search {
     Clocks(Tuner),
     Voltage(VoltTuner),
+    Proof(Prover),
 }
 
 impl Search {
@@ -42,6 +53,7 @@ impl Search {
         match self {
             Search::Clocks(t) => t.watch(s),
             Search::Voltage(t) => t.watch(s),
+            Search::Proof(_) => {}
         }
     }
 
@@ -49,6 +61,7 @@ impl Search {
         match self {
             Search::Clocks(t) => t.stage_name(),
             Search::Voltage(t) => t.stage_name(),
+            Search::Proof(t) => t.stage_name(),
         }
     }
 
@@ -56,6 +69,7 @@ impl Search {
         match self {
             Search::Clocks(t) => t.progress(),
             Search::Voltage(t) => t.progress(),
+            Search::Proof(t) => t.progress(),
         }
     }
 
@@ -63,6 +77,7 @@ impl Search {
         match self {
             Search::Clocks(t) => t.next(o),
             Search::Voltage(t) => t.next(o),
+            Search::Proof(t) => t.next(o),
         }
     }
 }
@@ -88,20 +103,30 @@ pub(super) struct Job {
     secs: (u32, u32),
     /// Look for the lowest voltage after the clocks.
     volt_next: bool,
+    /// Measure against factory settings at the end.
+    prove: bool,
     /// The clocks we found before the search for the voltage began.
     clocks: Option<Best>,
 }
 
-/// Where the second search starts on the progress bar.
-const CLOCKS_SHARE: f32 = 0.7;
-
 impl Job {
     fn progress(&self) -> f32 {
-        let part = self.tuner.progress();
-        match (self.volt_next, self.clocks.is_some()) {
-            (true, _) => part * CLOCKS_SHARE,
-            (_, true) => CLOCKS_SHARE + part * (1.0 - CLOCKS_SHARE),
-            _ => part,
+        // Where this part starts and ends on the bar.
+        let (from, to) = match (self.part(), self.volt_next, self.prove) {
+            (Part::Clocks, true, _) => (0.0, 0.6),
+            (Part::Clocks, _, true) => (0.0, 0.85),
+            (Part::Voltage, _, true) => (0.6, 0.85),
+            (Part::Proof, ..) => (0.85, 1.0),
+            _ => (0.0, 1.0),
+        };
+        from + self.tuner.progress() * (to - from)
+    }
+
+    fn part(&self) -> Part {
+        match self.tuner {
+            Search::Clocks(_) => Part::Clocks,
+            Search::Voltage(_) => Part::Voltage,
+            Search::Proof(_) => Part::Proof,
         }
     }
 }
@@ -112,6 +137,7 @@ impl Worker {
         let can = lock(&self.view).controls.has(Control::Volt);
         if let Some(j) = &mut self.job {
             j.volt_next = volt && can;
+            j.prove = true;
         }
     }
 
@@ -188,9 +214,11 @@ impl Worker {
         self.set(|v| {
             v.notice = None;
             v.found = None;
+            v.gain = None;
         });
         let step = Step::Applying;
-        self.job = Some(Job { now, tuner, step, base, card, secs, volt_next: false, clocks: None });
+        let (volt_next, prove, clocks) = (false, false, None);
+        self.job = Some(Job { now, tuner, step, base, card, secs, volt_next, prove, clocks });
         self.job_apply();
     }
 
@@ -227,13 +255,18 @@ impl Worker {
         let Some(job) = &mut self.job else { return };
         let progress = Progress {
             stage: job.tuner.stage_name(),
+            part: job.part(),
             done: job.progress(),
             core_mhz: job.now.core_mhz,
             mem_mhz: job.now.mem_mhz,
             cap_mhz: job.now.cap_mhz,
             volt: job.now.volt,
         };
-        let mut want = job.base.clone();
+        let factory = matches!(&job.tuner, Search::Proof(p) if p.is_factory());
+        let mut want = match factory {
+            true => lock(&self.view).controls.defaults().gpu_part(),
+            false => job.base.clone(),
+        };
         want.core_mhz = Some(job.now.core_mhz);
         want.mem_mhz = Some(job.now.mem_mhz);
         want.cap = Some(job.now.cap_mhz.map_or(Cap::Off, Cap::Mhz));
@@ -359,7 +392,7 @@ impl Worker {
             Next::Done(best) => self.job_done(best),
             // The clocks passed their test, but not this one. Games would crash sooner or later.
             Next::Broken if job.clocks.is_some() => {
-                let c = job.clocks.unwrap_or_default();
+                let c = Best { volt: Volt::Off, ..job.clocks.unwrap_or_default() };
                 let less = Best {
                     core_mhz: (c.core_mhz - 30).max(0),
                     mem_mhz: (c.mem_mhz - 200).max(0),
@@ -384,6 +417,11 @@ impl Worker {
             return;
         }
         let clocks = self.job.as_ref().and_then(|j| j.clocks);
+        // No room for less voltage, but the clocks are still good.
+        let winner = clocks.filter(|_| best.volt == Volt::Off).unwrap_or(best);
+        if self.prove(winner) {
+            return;
+        }
         if voltage
             && best.volt == Volt::Off
             && clocks.is_some_and(|c| c.core_mhz != 0 || c.mem_mhz != 0)
@@ -407,15 +445,30 @@ impl Worker {
                     .into(),
             )));
         }
+        let proved = matches!(self.job, Some(Job { tuner: Search::Proof(_), .. }));
         self.job = None;
         self.mode_next = Some(Kind::Gaming);
         self.set(|v| {
             v.tuning = None;
             v.found = Some(best);
+            v.gain = proved.then_some(Gain { core: best.core_gain, mem: best.mem_gain });
             v.phase = Phase::Busy("Almost done");
         });
         // The values are on already. Now it is your turn to look at them.
         self.tell_dog(ToDog::AskAgain { confirm_secs: LOOK_SECS });
+    }
+
+    /// Measures the result against factory settings. False if there is nothing to measure.
+    fn prove(&mut self, best: Best) -> bool {
+        let same = best.core_mhz == 0 && best.mem_mhz == 0 && best.volt == Volt::Off;
+        let Some(job) = self.job.as_mut().filter(|j| j.prove && !same) else { return false };
+        let p = Prover::new(best, job.secs.1 * 2);
+        job.prove = false;
+        job.now = p.first();
+        job.tuner = Search::Proof(p);
+        job.step = Step::ApplyAt(Instant::now());
+        job.clocks = Some(best);
+        true
     }
 
     /// Goes on with the search for the lowest voltage. False if nobody asked for that.

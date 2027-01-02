@@ -186,8 +186,12 @@ fn read() -> Option<Frames> {
     let t = unsafe { GetSystemTimeAsFileTime() };
     let now = (t.dwHighDateTime as u64) << 32 | t.dwLowDateTime as u64;
     let (fps, low) = METER.lock().ok()?.as_mut()?.read(pid, now)?;
-    let path = Process::open(pid).ok()?.path()?;
-    let program = path.rsplit('\\').next().unwrap_or(&path).to_owned();
+    // Some games guard themselves and hide their path. Their name is never a secret.
+    let path = Process::open(pid).ok().and_then(|p| p.path());
+    let program = match path {
+        Some(p) => p.rsplit('\\').next().unwrap_or(&p).to_owned(),
+        None => super::process::everything().into_iter().find(|e| e.pid == pid)?.name,
+    };
     Some(Frames { program, fps, low })
 }
 
