@@ -179,7 +179,8 @@ impl App {
                     });
                 }
             });
-            let balance = |i: &Idea| matches!(i, Idea::CpuLimit(_) | Idea::TurboOff);
+            let balance =
+                |i: &Idea| matches!(i, Idea::CpuLimit(_) | Idea::TurboOff | Idea::TurboOn);
             if list.iter().any(|i| matches!(i, Idea::CpuLimit(v) if *v != 0)) {
                 ui.label(small("In a laptop the processor and the GPU share the same heat and watts. So Throttle also tries a slower processor, because that can make the game faster."));
             } else if no_clock {

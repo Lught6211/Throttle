@@ -384,6 +384,7 @@ impl Gpu for NvmlGpu {
             brake: d.current_throttle_reasons().ok().map(brake),
             temp_c: d.temperature(TemperatureSensor::Gpu).ok(),
             power_mw: d.power_usage().ok(),
+            limit_mw: d.enforced_power_limit().ok().zip(d.power_management_limit_default().ok()),
             core_mhz: d.clock_info(Clock::Graphics).ok(),
             mem_mhz: d.clock_info(Clock::Memory).ok(),
             core_mv: self.curve.as_ref().and_then(|c| c.now_mv()),

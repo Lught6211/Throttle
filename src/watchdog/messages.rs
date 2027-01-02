@@ -46,6 +46,8 @@ pub enum ToDog {
     Help(Help),
     /// Read the fans even if they are on automatic, because you are looking at them.
     WatchFans(bool),
+    /// The laptop forgot to give the GPU its normal watts. Ask for them again.
+    WakeWatts,
     /// Switch to one of the power levels. Only if the app was not allowed to.
     UsePower(Level),
     /// Make our plan for this level, but do not switch to it.

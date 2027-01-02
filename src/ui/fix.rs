@@ -119,7 +119,8 @@ impl App {
     pub(super) fn findings(&self, view: &View) -> Vec<Finding> {
         let Some(facts) = &view.facts else { return vec![] };
         let brakes: Vec<_> = view.history.iter().filter_map(|s| s.stats.brake).collect();
-        check::look(facts, &view.stats, (view.cpu.ram_used, view.cpu.ram_total), &brakes)
+        let facts = check::Facts { low_watts: view.low_watts, ..facts.clone() };
+        check::look(&facts, &view.stats, (view.cpu.ram_used, view.cpu.ram_total), &brakes)
     }
 
     fn first_time(&mut self, ui: &mut Ui, view: &View, findings: &[Finding], clocks: bool) {

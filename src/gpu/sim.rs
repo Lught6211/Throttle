@@ -28,6 +28,9 @@ pub struct SimState {
     /// With less voltage than this the pretend chip makes mistakes.
     #[serde(default)]
     pub needs_mv: u32,
+    /// The laptop allows this many milliwatts, and this many are normal.
+    #[serde(default)]
+    pub limit_mw: Option<(u32, u32)>,
     /// How many times something was written.
     pub writes: u32,
 }
@@ -63,6 +66,7 @@ impl Default for SimState {
             ignore_writes: false,
             refuses: vec![],
             hot_best: None,
+            limit_mw: None,
             needs_mv: 790,
             writes: 0,
         }
@@ -210,10 +214,12 @@ impl Gpu for SimGpu {
         Stats {
             brake: Some(match (busy, wave > 0.9) {
                 _ if s.hot_best.is_some() => Brake::Heat,
+                (true, _) if s.limit_mw.is_some_and(|l| l.0 < l.1) => Brake::Power,
                 (false, _) => Brake::Idle,
                 (true, true) => Brake::Power,
                 (true, false) => Brake::Free,
             }),
+            limit_mw: s.limit_mw,
             temp_c: Some((s.temp_c as f64 + wave * 9.0) as u32),
             power_mw: Some((48_000.0 + wave * 26_000.0) as u32),
             core_mhz: Some(if s.hot_best.is_some() {

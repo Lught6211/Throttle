@@ -7,7 +7,7 @@ use super::theme::{
 use super::tune::signed;
 use super::{App, is_odd, short_name, trace};
 use crate::engine::{Cmd, Mood, Phase, View};
-use crate::gpu::{Cap, Settings};
+use crate::gpu::{Brake, Cap, Settings};
 use crate::look::Drive;
 use crate::profiles::{Feedback, Kind};
 use eframe::egui::{
@@ -567,6 +567,13 @@ fn gauges(ui: &mut Ui, view: &View, height: f32, wide: bool) {
         let (color, text) = match bottleneck(view) {
             Some((color, _)) if color == look().hot => (color, "Processor is the limit"),
             _ => (trace::brake_text(b).0, trace::brake_text(b).1),
+        };
+        // The number says at once if that is normal.
+        let text = match s.limit_mw {
+            Some((mw, _)) if b == Brake::Power && text.starts_with("Held") => {
+                format!("Held back at {} W", mw / 1000)
+            }
+            _ => text.to_owned(),
         };
         let font = bold((19.0 * u).round().clamp(12.0, 17.0 * k));
         p.text(c + vec2(0.0, radius * 0.74), Align2::CENTER_CENTER, text, font, color);

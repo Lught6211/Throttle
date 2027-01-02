@@ -168,6 +168,11 @@ impl Worker {
             return;
         }
         let controls = lock(&self.view).controls.clone();
+        // The whole scan is worth little if the laptop holds the GPU down.
+        let low = lock(&self.view).stats.has_low_limit();
+        if low && controls.boost.yes().is_some() {
+            self.tell_dog(ToDog::WakeWatts);
+        }
         let bad = self.store.crashed(&info.uuid);
         let mut plan = TunePlan::new(
             controls.core.yes(),

@@ -114,7 +114,8 @@ pub fn ideas(p: &Profile, can: &Can, limit: Option<Limit>) -> Vec<Idea> {
     }
     add(p.cpu_mhz.is_some() && waits, Idea::CpuLimit(0));
     add(can.turbo && !p.calm_cpu && !waits, Idea::TurboOff);
-    add(can.turbo && p.calm_cpu && waits, Idea::TurboOn);
+    // Somebody may have turned it off by hand without a test.
+    add(can.turbo && p.calm_cpu, Idea::TurboOn);
     add(can.fast_cores && !p.fast_cores, Idea::FastCores);
     add(can.calm_others && !p.calm_others, Idea::CalmOthers);
     let has = p.plan.as_deref() == Some(id_of(Level::Highest));
@@ -450,10 +451,14 @@ mod tests {
             core_mhz: Some(2100),
             ..Default::default()
         };
-        assert_eq!(ideas(&p, &can, None), [Idea::CalmOthers, Idea::TopSpeed(1995)]);
+        assert_eq!(
+            ideas(&p, &can, None),
+            [Idea::TurboOn, Idea::CalmOthers, Idea::TopSpeed(1995)],
+            "turbo may be off by hand, so that gets tested too"
+        );
         assert_eq!(ideas(&p, &Can::default(), None), []);
         p.volt = Volt::At { mv: 800, mhz: 1905 };
-        assert_eq!(ideas(&p, &can, None)[1], Idea::TopSpeed(1800), "below the undervolt");
+        assert_eq!(ideas(&p, &can, None)[2], Idea::TopSpeed(1800), "below the undervolt");
     }
 
     #[test]

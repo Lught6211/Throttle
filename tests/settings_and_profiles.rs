@@ -3,8 +3,8 @@
 use throttle::drivers;
 use throttle::fans::FanPlan;
 use throttle::gpu::{
-    Cap, CapRange, Controls, Fan, FanRange, OffsetRange, PowerRange, Settings, Support, Turbo,
-    Volt, VoltRange,
+    Brake, Cap, CapRange, Controls, Fan, FanRange, OffsetRange, PowerRange, Settings, Stats,
+    Support, Turbo, Volt, VoltRange,
 };
 use throttle::os::power_plan::{BALANCED, HIGH_PERFORMANCE, Plan};
 use throttle::profiles::{Feedback, Kind, Limit, Power, Profile, Profiles};
@@ -282,6 +282,15 @@ fn uninstalling_with_everything_leaves_no_file() {
     store.delete_all().unwrap();
     assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1, "files we do not know stay");
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_gpu_at_battery_watts_is_noticed() {
+    let s = |now, brake| Stats { limit_mw: Some((now, 80_000)), brake, ..Default::default() };
+    assert!(s(30_000, Some(Brake::Power)).is_starved());
+    assert!(!s(30_000, Some(Brake::Idle)).is_starved(), "it does not want more");
+    assert!(!s(83_440, Some(Brake::Power)).is_starved(), "the normal limit of a real RTX 4050");
+    assert!(!Stats::default().has_low_limit(), "the driver does not tell");
 }
 
 #[test]

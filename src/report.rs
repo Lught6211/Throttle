@@ -59,6 +59,8 @@ pub fn build(v: &View) -> String {
     lines.push(String::new());
     lines.push(show("Temperature", s.temp_c.map(u64::from), "C"));
     lines.push(show("Power draw", s.power_mw.map(|p| p as u64 / 1000), "W"));
+    lines.push(show("Power limit now", s.limit_mw.map(|l| l.0 as u64 / 1000), "W"));
+    lines.push(show("Normal power limit", s.limit_mw.map(|l| l.1 as u64 / 1000), "W"));
     lines.push(show("Core clock", s.core_mhz.map(u64::from), "MHz"));
     lines.push(show("Memory clock", s.mem_mhz.map(u64::from), "MHz"));
     lines.push(show("Load", s.load_pct.map(u64::from), "percent"));

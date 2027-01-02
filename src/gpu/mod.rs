@@ -744,6 +744,8 @@ pub struct Stats {
     pub brake: Option<Brake>,
     pub temp_c: Option<u32>,
     pub power_mw: Option<u32>,
+    /// The most it may use right now, and from the factory. A laptop can change the first one.
+    pub limit_mw: Option<(u32, u32)>,
     pub core_mhz: Option<u32>,
     pub mem_mhz: Option<u32>,
     /// Core voltage in millivolts.
@@ -752,6 +754,18 @@ pub struct Stats {
     pub fan_pct: Option<u32>,
     pub vram_used: Option<u64>,
     pub vram_total: Option<u64>,
+}
+
+impl Stats {
+    /// Far below the normal watts, like on battery.
+    pub fn has_low_limit(&self) -> bool {
+        self.limit_mw.is_some_and(|(now, normal)| now < normal / 100 * 80)
+    }
+
+    /// The limit is low, and the GPU would use more right now.
+    pub fn is_starved(&self) -> bool {
+        self.brake == Some(Brake::Power) && self.has_low_limit()
+    }
 }
 
 /// The connection between the graphics card and the rest of the PC.

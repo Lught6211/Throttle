@@ -27,6 +27,7 @@ The other pages:
 
 * **Drive** has the gauges and the modes: **Gaming**, **AI work**, **Quiet**, **Balanced** and **Off**. Tell it how a mode feels, like too hot or too slow, and it adjusts itself.
 * **Games** is about one game: why your GPU is not full, the test for the best setup, the NVIDIA driver settings and Resizable BAR. Most games show up by themselves. Add yours by its exe file if it does not.
+* Some HP laptops leave the GPU at its battery watts after the charger was out. Throttle notices that while you play and asks the laptop for the normal ones again. On other laptops it shows you what to do.
 * **Boost**, behind **More**, has the RAM, the power level for charger and battery, the frame counter and what other people with the same laptop got.
 * **Fans**, behind **More**, has your own fan curve, a fixed speed or full speed. It works on HP gaming laptops and on cards that let the driver steer the fan.
 

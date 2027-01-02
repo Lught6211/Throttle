@@ -210,6 +210,26 @@ impl Rig {
         }
     }
 
+    /// Some HP laptops keep the GPU at its battery watts after the charger came back.
+    /// Turning the higher base power off and on again makes the BIOS set the right ones.
+    pub fn wake_watts(&mut self) -> Result<(), String> {
+        #[cfg(debug_assertions)]
+        if self.sim(|s| s.limit_mw = s.limit_mw.map(|l| (l.1, l.1))) {
+            return Ok(());
+        }
+        let hp = self.lab.hp.as_ref().ok_or("Only HP laptops can do that")?;
+        let [base, share] = hp.boost()?;
+        if !base {
+            // Then it is off on purpose, and the Lab page has a switch for it.
+            return Ok(());
+        }
+        let off = hp.set_boost([false, share]);
+        std::thread::sleep(std::time::Duration::from_millis(1500));
+        // Also if the first part failed, so it can never stay off.
+        hp.set_boost([base, share])?;
+        off
+    }
+
     fn set_cpu_mv(&mut self, mv: i32) -> Result<(), String> {
         #[cfg(debug_assertions)]
         if self.sim(|s| s.settings.cpu_mv = Some(mv)) {

@@ -11,6 +11,8 @@ pub struct Facts {
     pub power_saver: bool,
     /// The charger is in, but the battery still gets empty.
     pub weak_charger: bool,
+    /// Under load the laptop only gave the GPU the first number of milliwatts, not the second one.
+    pub low_watts: Option<(u32, u32)>,
     pub sticks: Option<Sticks>,
     /// A game runs slower than some weeks ago.
     pub slower: Option<Slower>,
@@ -91,6 +93,15 @@ pub fn steps(title: &str) -> (&'static [&'static str], Option<Place>) {
                 "Use the charger that came with the laptop. A small USB C charger is not enough for games.",
                 "Put it straight into the wall, not into a long extension cable.",
                 "Still the same? Then the charger or the battery may be worn out.",
+            ],
+            None,
+        ),
+        "GPU gets too few watts" => (
+            &[
+                "Use the charger that came with the laptop, and plug it in before you turn the PC on.",
+                "Open the tool of your laptop maker and pick its performance mode. On HP it is OMEN Gaming Hub, on ASUS Armoury Crate, on Lenovo Vantage, on MSI the MSI Center, on Acer NitroSense or PredatorSense.",
+                "Shut the PC down, unplug the charger, hold the power button for 15 seconds, plug the charger in again and start the PC.",
+                "Play for a minute and come back. If this is gone, run the scan again, because it was measured with too few watts.",
             ],
             None,
         ),
@@ -189,9 +200,10 @@ pub fn steps(title: &str) -> (&'static [&'static str], Option<Place>) {
 }
 
 /// What usually costs the most comes first.
-const ORDER: [&str; 12] = [
+const ORDER: [&str; 13] = [
     "Battery",
     "Weak charger",
+    "GPU gets too few watts",
     "Power plan",
     "Slower since the driver",
     "Slower because of heat",
@@ -226,6 +238,17 @@ pub fn look(f: &Facts, s: &Stats, ram: (u64, u64), brakes: &[Brake]) -> Vec<Find
             Level::Bad,
             "Weak charger",
             "The charger is in, but the battery still gets empty. So the laptop gets too little power, and then it slows the GPU down.".into(),
+        );
+    }
+    if let Some((now, normal)) = f.low_watts {
+        add(
+            Level::Bad,
+            "GPU gets too few watts",
+            format!(
+                "The laptop only gives your GPU {} W, and {} W are normal for it. That costs far more speed than any overclock can bring.",
+                now / 1000,
+                normal / 1000
+            ),
         );
     }
     if !has_battery_or_plan && !f.weak_charger {

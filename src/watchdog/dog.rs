@@ -287,6 +287,11 @@ impl Dog {
                 }
             }
             ToDog::WatchFans(on) => self.fans.watch(on),
+            ToDog::WakeWatts => {
+                if let Err(e) = self.rig.wake_watts() {
+                    let _ = self.link.send(&FromDog::Warning(format!("{e}.")));
+                }
+            }
             ToDog::GetPawnIo => {
                 // The internet can be slow, and the GPU needs us in the meantime.
                 let (tx, rx) = channel();

@@ -267,6 +267,8 @@ pub struct View {
     /// None until the watchdog looked at the fans.
     pub fans: Option<FanState>,
     pub on_battery: bool,
+    /// The laptop holds the GPU at the first number of milliwatts. The second one is normal.
+    pub low_watts: Option<(u32, u32)>,
     /// What holds the game back that you play or played last.
     pub why: Option<WhyNot>,
     pub pawn: Pawn,
@@ -379,6 +381,9 @@ struct Worker {
     /// Runs while we get RAM back. Gives the number of programs and bytes.
     freeing: Option<JoinHandle<(usize, u64)>>,
     freed_at: Option<Instant>,
+    /// How many seconds in a row the GPU got too few watts, and how often we asked for more.
+    starved: u32,
+    woken: u32,
     watch_programs: HashSet<String>,
     hidden: bool,
     cpu: Cpu,
@@ -440,6 +445,7 @@ impl Worker {
             went_down: false,
             fans: None,
             on_battery: os::on_battery(),
+            low_watts: None,
             why: None,
             pawn: Pawn::Nothing,
             last_game: setup.store.sessions().pop(),
@@ -462,6 +468,8 @@ impl Worker {
             auto_ram: false,
             freeing: None,
             freed_at: None,
+            starved: 0,
+            woken: 0,
             watch_programs: HashSet::new(),
             hidden: false,
             cpu: Cpu::open(),
@@ -765,6 +773,42 @@ impl Worker {
             }
         });
         self.watch_cooling();
+        let stats = lock(&self.view).stats.clone();
+        self.watch_watts(&stats);
+    }
+
+    /// Does the laptop hold the GPU down? Some forget its normal watts after the charger was out.
+    fn watch_watts(&mut self, stats: &Stats) {
+        // Only a busy GPU asks for its watts, and on battery fewer are normal.
+        if stats.load_pct.is_none_or(|l| l < 50) || lock(&self.view).on_battery {
+            return;
+        }
+        if !stats.is_starved() {
+            self.starved = 0;
+            // Not every second without the brake is good news, the limit has to be back.
+            let back = stats.limit_mw.is_some() && !stats.has_low_limit();
+            if back && lock(&self.view).low_watts.is_some() {
+                self.woken = 0;
+                self.set(|v| v.low_watts = None);
+                self.say(Mood::Good, "Your GPU gets its normal watts again. Run the scan again, because it was measured with too few.");
+            }
+            return;
+        }
+        self.starved += 1;
+        if self.starved < 5 {
+            return;
+        }
+        self.starved = 0;
+        self.set(|v| v.low_watts = stats.limit_mw);
+        let can = {
+            let v = lock(&self.view);
+            v.phase == Phase::Ready && v.controls.boost.yes().is_some()
+        };
+        // It works at once or not at all.
+        if can && self.dog.is_some() && self.woken < 3 {
+            self.woken += 1;
+            self.tell_dog(ToDog::WakeWatts);
+        }
     }
 
     /// Notes how hot the GPU gets for its watts, at most once per minute.

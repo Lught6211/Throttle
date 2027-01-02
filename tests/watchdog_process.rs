@@ -898,6 +898,20 @@ fn a_slower_processor_is_tried_and_comes_back() {
 }
 
 #[test]
+fn a_gpu_with_too_few_watts_gets_them_back() {
+    let b = Bench::new("watts");
+    b.change(|s| s.limit_mw = Some((30_000, 60_000)));
+    let e = b.engine();
+    // Nobody can ask the laptop yet, but you already see it.
+    see(&e, "the problem", 60, |v| v.low_watts == Some((30_000, 60_000)));
+    assert_eq!(b.state().limit_mw, Some((30_000, 60_000)));
+    e.send(Cmd::GetReady);
+    see(&e, "the normal watts", 60, |v| says(v, "normal watts again") && v.low_watts.is_none());
+    assert_eq!(b.state().limit_mw, Some((60_000, 60_000)));
+    e.quit(false);
+}
+
+#[test]
 fn a_game_leaves_a_report() {
     let b = Bench::new("report");
     let e = b.engine();
